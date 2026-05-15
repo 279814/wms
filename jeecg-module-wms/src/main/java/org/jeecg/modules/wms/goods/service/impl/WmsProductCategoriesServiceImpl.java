@@ -1,88 +1,92 @@
 package org.jeecg.modules.wms.goods.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.jeecg.common.exception.JeecgBootException;
-import org.jeecg.common.system.vo.SelectTreeModel;
 import org.jeecg.common.util.oConvertUtils;
+import org.jeecg.common.system.vo.SelectTreeModel;
 import org.jeecg.modules.wms.goods.entity.WmsProductCategories;
+import org.jeecg.modules.wms.goods.entity.WmsProducts;
 import org.jeecg.modules.wms.goods.mapper.WmsProductCategoriesMapper;
 import org.jeecg.modules.wms.goods.service.IWmsProductCategoriesService;
 import org.springframework.stereotype.Service;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
-import java.util.Set;
+
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 
 /**
  * @Description: 商品类别
  * @Author: jeecg-boot
- * @Date:   2026-05-14
+ * @Date:   2025-04-13
  * @Version: V1.0
  */
 @Service
 public class WmsProductCategoriesServiceImpl extends ServiceImpl<WmsProductCategoriesMapper, WmsProductCategories> implements IWmsProductCategoriesService {
-    private static final String STATUS_DISABLED = "0";
-    private static final int CODE_SEGMENT_LENGTH = 2;
 
 	@Override
-    @Transactional(rollbackFor = Exception.class)
 	public void addWmsProductCategories(WmsProductCategories wmsProductCategories) {
-        String parentId = normalizeParentId(wmsProductCategories.getParentId());
-        wmsProductCategories.setParentId(parentId);
-        wmsProductCategories.setCategoryCode(generateCategoryCode(parentId));
-	     wmsProductCategories.setHasChild(IWmsProductCategoriesService.NOCHILD);
-		if(!IWmsProductCategoriesService.ROOT_PID_VALUE.equals(parentId)){
+	   //新增时设置hasChild为0
+	    wmsProductCategories.setHasChild(IWmsProductCategoriesService.NOCHILD);
+		if(oConvertUtils.isEmpty(wmsProductCategories.getParentId())){
+			wmsProductCategories.setParentId(IWmsProductCategoriesService.ROOT_PID_VALUE);
+		}else{
 			//如果当前节点父ID不为空 则设置父节点的hasChildren 为1
-			WmsProductCategories parent = getRequiredCategory(parentId);
-			if(!IWmsProductCategoriesService.HASCHILD.equals(parent.getHasChild())){
-				parent.setHasChild(IWmsProductCategoriesService.HASCHILD);
+			WmsProductCategories parent = baseMapper.selectById(wmsProductCategories.getParentId());
+			if(parent!=null && !"1".equals(parent.getHasChild())){
+				parent.setHasChild("1");
 				baseMapper.updateById(parent);
 			}
 		}
-		baseMapper.insert(wmsProductCategories);
+        //设置分类的编号
+        String code = generateCode(wmsProductCategories.getParentId());
+        wmsProductCategories.setCategoryCode( code);
+        baseMapper.insert(wmsProductCategories);
 	}
-	
+
+    public String generateCode(String parentId) {
+        //编码规则：第一级分类为两位编号，第二级为四位编码(前两位为父类编号，后两位为自身编号)，依次类推
+        //如果parentId为空则查询所有根节点数量，新节点编号为所有分类数量+1
+        if(oConvertUtils.isEmpty(parentId)||parentId.equals(IWmsProductCategoriesService.ROOT_PID_VALUE)){
+            List<WmsProductCategories> list = baseMapper.selectList(new QueryWrapper<WmsProductCategories>().eq("parent_id", IWmsProductCategoriesService.ROOT_PID_VALUE));
+            int i = list.size() + 1;
+            return String.format("%02d", i);
+        }else{
+            //查询父节点
+            WmsProductCategories parent = baseMapper.selectById(parentId);
+            //查询该节点的下属节点
+            List<WmsProductCategories> list = baseMapper.selectList(new QueryWrapper<WmsProductCategories>().eq("parent_id",parentId));
+            int i = list.size() + 1;
+            //新节点编码为父节点编码+i
+            String code = parent.getCategoryCode() + String.format("%02d", i);
+            return code;
+        }
+    }
 	@Override
-    @Transactional(rollbackFor = Exception.class)
 	public void updateWmsProductCategories(WmsProductCategories wmsProductCategories) {
 		WmsProductCategories entity = this.getById(wmsProductCategories.getId());
 		if(entity==null) {
 			throw new JeecgBootException("未找到对应实体");
 		}
-        if (oConvertUtils.isNotEmpty(wmsProductCategories.getCategoryCode())
-                && !Objects.equals(entity.getCategoryCode(), wmsProductCategories.getCategoryCode())) {
-            throw new JeecgBootException("修改时不允许修改编码");
-        }
-
-		String old_pid = normalizeParentId(entity.getParentId());
-		String new_pid = normalizeParentId(wmsProductCategories.getParentId());
-        wmsProductCategories.setParentId(new_pid);
-        if(!Objects.equals(old_pid, new_pid)) {
-            validateParentChange(entity.getId(), new_pid);
+		String old_pid = entity.getParentId();
+		String new_pid = wmsProductCategories.getParentId();
+		if(!old_pid.equals(new_pid)) {
 			updateOldParentNode(old_pid);
-            String newCode = generateCategoryCode(new_pid);
-            wmsProductCategories.setCategoryCode(newCode);
-			if(!IWmsProductCategoriesService.ROOT_PID_VALUE.equals(new_pid)) {
-				baseMapper.updateTreeNodeStatus(new_pid, IWmsProductCategoriesService.HASCHILD);
+			if(oConvertUtils.isEmpty(new_pid)){
+				wmsProductCategories.setParentId(IWmsProductCategoriesService.ROOT_PID_VALUE);
 			}
-            updateChildrenCategoryCodes(entity.getId(), entity.getCategoryCode(), newCode);
-        } else {
-            wmsProductCategories.setCategoryCode(entity.getCategoryCode());
+			if(!IWmsProductCategoriesService.ROOT_PID_VALUE.equals(wmsProductCategories.getParentId())) {
+				baseMapper.updateTreeNodeStatus(wmsProductCategories.getParentId(), IWmsProductCategoriesService.HASCHILD);
+			}
 		}
 		baseMapper.updateById(wmsProductCategories);
 	}
-	
+
 	@Override
 	@Transactional(rollbackFor = Exception.class)
 	public void deleteWmsProductCategories(String id) throws JeecgBootException {
-        List<String> allIds = Arrays.asList(this.queryTreeChildIds(id).split(","));
-        validateDeleteStatus(allIds);
 		//查询选中节点下所有子节点一并删除
         id = this.queryTreeChildIds(id);
         if(id.indexOf(",")>0) {
@@ -117,7 +121,7 @@ public class WmsProductCategoriesServiceImpl extends ServiceImpl<WmsProductCateg
             baseMapper.deleteById(id);
         }
 	}
-	
+
 	@Override
     public List<WmsProductCategories> queryTreeListNoPage(QueryWrapper<WmsProductCategories> queryWrapper) {
         List<WmsProductCategories> dataList = baseMapper.selectList(queryWrapper);
@@ -144,7 +148,7 @@ public class WmsProductCategoriesServiceImpl extends ServiceImpl<WmsProductCateg
         String pid = ROOT_PID_VALUE;
         if (oConvertUtils.isNotEmpty(parentCode)) {
             LambdaQueryWrapper<WmsProductCategories> queryWrapper = new LambdaQueryWrapper<>();
-            queryWrapper.eq(WmsProductCategories::getCategoryCode, parentCode);
+            queryWrapper.eq(WmsProductCategories::getParentId, parentCode);
             List<WmsProductCategories> list = baseMapper.selectList(queryWrapper);
             if (list == null || list.size() == 0) {
                 throw new JeecgBootException("该编码【" + parentCode + "】不存在，请核实!");
@@ -232,90 +236,6 @@ public class WmsProductCategoriesServiceImpl extends ServiceImpl<WmsProductCateg
             }
         }
         return sb;
-    }
-
-    private String normalizeParentId(String parentId) {
-        return oConvertUtils.isEmpty(parentId) ? IWmsProductCategoriesService.ROOT_PID_VALUE : parentId;
-    }
-
-    private WmsProductCategories getRequiredCategory(String id) {
-        WmsProductCategories category = baseMapper.selectById(id);
-        if (category == null) {
-            throw new JeecgBootException("父节点不存在");
-        }
-        return category;
-    }
-
-    private String generateCategoryCode(String parentId) {
-        String parentCode = "";
-        if (!IWmsProductCategoriesService.ROOT_PID_VALUE.equals(parentId)) {
-            parentCode = getRequiredCategory(parentId).getCategoryCode();
-            if (oConvertUtils.isEmpty(parentCode)) {
-                throw new JeecgBootException("父节点编码不存在");
-            }
-        }
-
-        LambdaQueryWrapper<WmsProductCategories> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(WmsProductCategories::getParentId, parentId);
-        List<WmsProductCategories> siblings = baseMapper.selectList(queryWrapper);
-
-        int maxSuffix = 0;
-        for (WmsProductCategories sibling : siblings) {
-            String code = sibling.getCategoryCode();
-            if (oConvertUtils.isEmpty(code) || code.length() < CODE_SEGMENT_LENGTH) {
-                continue;
-            }
-            String suffix = code.substring(code.length() - CODE_SEGMENT_LENGTH);
-            if (suffix.matches("\\d{2}")) {
-                maxSuffix = Math.max(maxSuffix, Integer.parseInt(suffix));
-            }
-        }
-
-        int next = maxSuffix + 1;
-        if (next > 99) {
-            throw new JeecgBootException("同级分类编码已超过99个，无法继续生成");
-        }
-        return parentCode + String.format("%02d", next);
-    }
-
-    private void validateParentChange(String currentId, String newParentId) {
-        if (IWmsProductCategoriesService.ROOT_PID_VALUE.equals(newParentId)) {
-            return;
-        }
-        if (Objects.equals(currentId, newParentId)) {
-            throw new JeecgBootException("父节点不能选择自己");
-        }
-        Set<String> childIds = new HashSet<>(Arrays.asList(queryTreeChildIds(currentId).split(",")));
-        if (childIds.contains(newParentId)) {
-            throw new JeecgBootException("父节点不能选择当前节点或其子节点");
-        }
-        getRequiredCategory(newParentId);
-    }
-
-    private void updateChildrenCategoryCodes(String parentId, String oldParentCode, String newParentCode) {
-        List<WmsProductCategories> children = baseMapper.selectList(new QueryWrapper<WmsProductCategories>().eq("parent_id", parentId));
-        if (children == null || children.isEmpty()) {
-            return;
-        }
-        for (WmsProductCategories child : children) {
-            String oldChildCode = child.getCategoryCode();
-            if (oConvertUtils.isEmpty(oldChildCode) || oConvertUtils.isEmpty(oldParentCode) || !oldChildCode.startsWith(oldParentCode)) {
-                continue;
-            }
-            String newChildCode = newParentCode + oldChildCode.substring(oldParentCode.length());
-            child.setCategoryCode(newChildCode);
-            baseMapper.updateById(child);
-            updateChildrenCategoryCodes(child.getId(), oldChildCode, newChildCode);
-        }
-    }
-
-    private void validateDeleteStatus(List<String> ids) {
-        List<WmsProductCategories> categories = baseMapper.selectBatchIds(ids);
-        for (WmsProductCategories category : categories) {
-            if (!STATUS_DISABLED.equals(category.getStatus())) {
-                throw new JeecgBootException("状态为“未启用”方可删除");
-            }
-        }
     }
 
 }

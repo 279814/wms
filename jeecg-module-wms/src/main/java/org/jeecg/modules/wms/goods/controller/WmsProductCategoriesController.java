@@ -33,15 +33,15 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.servlet.ModelAndView;
 import com.alibaba.fastjson.JSON;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import io.swagger.v3.oas.annotations.Operation;
 import org.jeecg.common.aspect.annotation.AutoLog;
 import org.apache.shiro.authz.annotation.RequiresPermissions;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
  /**
  * @Description: 商品类别
  * @Author: jeecg-boot
- * @Date:   2026-05-14
+ * @Date:   2025-04-13
  * @Version: V1.0
  */
 @Tag(name="商品类别")
@@ -249,7 +249,7 @@ public class WmsProductCategoriesController extends JeecgController<WmsProductCa
     @RequiresPermissions("goods:wms_product_categories:deleteBatch")
 	@DeleteMapping(value = "/deleteBatch")
 	public Result<String> deleteBatch(@RequestParam(name="ids",required=true) String ids) {
-		this.wmsProductCategoriesService.deleteWmsProductCategories(ids);
+		this.wmsProductCategoriesService.removeByIds(Arrays.asList(ids.split(",")));
 		return Result.OK("批量删除成功！");
 	}
 	

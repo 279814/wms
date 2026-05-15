@@ -18,11 +18,12 @@ import org.jeecg.common.aspect.annotation.Dict;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * @Description: 商品图片表
  * @Author: jeecg-boot
- * @Date:   2026-05-14
+ * @Date:   2025-04-15
  * @Version: V1.0
  */
 @Data
@@ -36,44 +37,45 @@ public class WmsProductImages implements Serializable {
 	/**主键*/
 	@TableId(type = IdType.ASSIGN_ID)
     @Schema(description = "主键")
-    private java.lang.String id;
+    private String id;
 	/**创建人*/
     @Schema(description = "创建人")
-    private java.lang.String createBy;
+    private String createBy;
 	/**创建日期*/
 	@JsonFormat(timezone = "GMT+8",pattern = "yyyy-MM-dd HH:mm:ss")
     @DateTimeFormat(pattern="yyyy-MM-dd HH:mm:ss")
     @Schema(description = "创建日期")
-    private java.util.Date createTime;
+    private Date createTime;
 	/**更新人*/
     @Schema(description = "更新人")
-    private java.lang.String updateBy;
+    private String updateBy;
 	/**更新日期*/
 	@JsonFormat(timezone = "GMT+8",pattern = "yyyy-MM-dd HH:mm:ss")
     @DateTimeFormat(pattern="yyyy-MM-dd HH:mm:ss")
     @Schema(description = "更新日期")
-    private java.util.Date updateTime;
+    private Date updateTime;
 	/**所属部门*/
     @Schema(description = "所属部门")
-    private java.lang.String sysOrgCode;
+    private String sysOrgCode;
 	/**商品id*/
 	@Excel(name = "商品id", width = 15)
     @Schema(description = "商品id")
-    private java.lang.String productId;
+    private String productId;
 	/**原始图片地址*/
 	@Excel(name = "原始图片地址", width = 15)
     @Schema(description = "原始图片地址")
-    private java.lang.String original;
+    private String original;
 	/**是否默认图片*/
 	@Excel(name = "是否默认图片", width = 15)
     @Schema(description = "是否默认图片")
-    private java.lang.String isDefault;
+    private String isDefault;
 	/**小图路径*/
 	@Excel(name = "小图路径", width = 15)
     @Schema(description = "小图路径")
-    private java.lang.String small;
+    private String small;
 	/**缩略图路径*/
 	@Excel(name = "缩略图路径", width = 15)
     @Schema(description = "缩略图路径")
-    private java.lang.String thumbnail;
+    private String thumbnail;
+
 }

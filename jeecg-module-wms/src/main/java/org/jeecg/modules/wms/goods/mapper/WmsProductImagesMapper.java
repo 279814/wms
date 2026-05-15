@@ -9,7 +9,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 /**
  * @Description: 商品图片表
  * @Author: jeecg-boot
- * @Date:   2026-05-14
+ * @Date:   2025-04-15
  * @Version: V1.0
  */
 public interface WmsProductImagesMapper extends BaseMapper<WmsProductImages> {

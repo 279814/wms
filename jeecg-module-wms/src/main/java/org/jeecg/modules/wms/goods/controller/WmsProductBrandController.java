@@ -1,31 +1,49 @@
 package org.jeecg.modules.wms.goods.controller;
 
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.jeecg.common.api.vo.Result;
+import org.jeecg.common.system.query.QueryGenerator;
+import org.jeecg.common.system.query.QueryRuleEnum;
+import org.jeecg.common.util.oConvertUtils;
+import org.jeecg.modules.wms.goods.entity.WmsProductBrand;
+import org.jeecg.modules.wms.goods.service.IWmsProductBrandService;
+
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.shiro.authz.annotation.RequiresPermissions;
-import org.jeecg.common.api.vo.Result;
-import org.jeecg.common.aspect.annotation.AutoLog;
+
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.def.NormalExcelConstants;
+import org.jeecgframework.poi.excel.entity.ExportParams;
+import org.jeecgframework.poi.excel.entity.ImportParams;
+import org.jeecgframework.poi.excel.view.JeecgEntityExcelView;
 import org.jeecg.common.system.base.controller.JeecgController;
-import org.jeecg.common.system.query.QueryGenerator;
-import org.jeecg.modules.wms.goods.entity.WmsProductBrand;
-import org.jeecg.modules.wms.goods.service.IWmsProductBrandService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.servlet.ModelAndView;
-
-import java.util.Arrays;
+import com.alibaba.fastjson.JSON;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.jeecg.common.aspect.annotation.AutoLog;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
 
  /**
  * @Description: 商品品牌
  * @Author: jeecg-boot
- * @Date:   2026-05-14
+ * @Date:   2025-07-19
  * @Version: V1.0
  */
 @Tag(name="商品品牌")
@@ -35,7 +53,8 @@ import java.util.Arrays;
 public class WmsProductBrandController extends JeecgController<WmsProductBrand, IWmsProductBrandService> {
 	@Autowired
 	private IWmsProductBrandService wmsProductBrandService;
-	
+	 @Value("${jeecg.file-view-domain}")
+	 private String fileOnlinePreviewUrl;
 	/**
 	 * 分页列表查询
 	 *
@@ -58,9 +77,6 @@ public class WmsProductBrandController extends JeecgController<WmsProductBrand, 
 		return Result.OK(pageList);
 	}
 
-
-	@Value("${jeecg.file-view-domain}")
-	private String fileOnlinePreviewUrl;
 	/**
 	 *   添加
 	 *
@@ -74,11 +90,11 @@ public class WmsProductBrandController extends JeecgController<WmsProductBrand, 
 	public Result<String> add(@RequestBody WmsProductBrand wmsProductBrand) {
 		String logo = wmsProductBrand.getLogo();
 		String replace = logo.replace(fileOnlinePreviewUrl, "");
-		wmsProductBrand.setLogo(replace);
+		wmsProductBrand.setLogo( replace);
 		wmsProductBrandService.save(wmsProductBrand);
 		return Result.OK("添加成功！");
 	}
-	
+
 	/**
 	 *  编辑
 	 *
@@ -92,11 +108,11 @@ public class WmsProductBrandController extends JeecgController<WmsProductBrand, 
 	public Result<String> edit(@RequestBody WmsProductBrand wmsProductBrand) {
 		String logo = wmsProductBrand.getLogo();
 		String replace = logo.replace(fileOnlinePreviewUrl, "");
-		wmsProductBrand.setLogo(replace);
+		wmsProductBrand.setLogo( replace);
 		wmsProductBrandService.updateById(wmsProductBrand);
 		return Result.OK("编辑成功!");
 	}
-	
+
 	/**
 	 *   通过id删除
 	 *
@@ -111,7 +127,7 @@ public class WmsProductBrandController extends JeecgController<WmsProductBrand, 
 		wmsProductBrandService.removeById(id);
 		return Result.OK("删除成功!");
 	}
-	
+
 	/**
 	 *  批量删除
 	 *
@@ -126,7 +142,7 @@ public class WmsProductBrandController extends JeecgController<WmsProductBrand, 
 		this.wmsProductBrandService.removeByIds(Arrays.asList(ids.split(",")));
 		return Result.OK("批量删除成功!");
 	}
-	
+
 	/**
 	 * 通过id查询
 	 *

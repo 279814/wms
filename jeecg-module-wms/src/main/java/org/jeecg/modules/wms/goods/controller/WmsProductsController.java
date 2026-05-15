@@ -1,41 +1,50 @@
 package org.jeecg.modules.wms.goods.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.jeecg.common.api.vo.Result;
-import org.jeecg.common.aspect.annotation.AutoLog;
-import org.jeecg.common.system.base.controller.JeecgController;
 import org.jeecg.common.system.query.QueryGenerator;
+import org.jeecg.common.system.query.QueryRuleEnum;
 import org.jeecg.common.util.oConvertUtils;
-import org.jeecg.modules.wms.goods.entity.WmsCargoOwners;
-import org.jeecg.modules.wms.goods.entity.WmsProductBrand;
-import org.jeecg.modules.wms.goods.entity.WmsProductCategories;
-import org.jeecg.modules.wms.goods.entity.WmsProducts;
-import org.jeecg.modules.wms.goods.service.IWmsCargoOwnersService;
-import org.jeecg.modules.wms.goods.service.IWmsProductBrandService;
-import org.jeecg.modules.wms.goods.service.IWmsProductCategoriesService;
-import org.jeecg.modules.wms.goods.service.IWmsProductsService;
+import org.jeecg.modules.wms.goods.entity.*;
+import org.jeecg.modules.wms.goods.service.*;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.extern.slf4j.Slf4j;
+
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.def.NormalExcelConstants;
+import org.jeecgframework.poi.excel.entity.ExportParams;
+import org.jeecgframework.poi.excel.entity.ImportParams;
+import org.jeecgframework.poi.excel.view.JeecgEntityExcelView;
+import org.jeecg.common.system.base.controller.JeecgController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.servlet.ModelAndView;
-
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
-import java.util.stream.Collectors;
+import com.alibaba.fastjson.JSON;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.jeecg.common.aspect.annotation.AutoLog;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
 
  /**
  * @Description: 商品信息表
  * @Author: jeecg-boot
- * @Date:   2026-05-14
+ * @Date:   2025-04-14
  * @Version: V1.0
  */
 @Tag(name="商品信息表")
@@ -45,13 +54,23 @@ import java.util.stream.Collectors;
 public class WmsProductsController extends JeecgController<WmsProducts, IWmsProductsService> {
 	@Autowired
 	private IWmsProductsService wmsProductsService;
-	@Autowired
-	private IWmsCargoOwnersService wmsCargoOwnersService;
-	@Autowired
-	private IWmsProductBrandService wmsProductBrandService;
-	@Autowired
-	private IWmsProductCategoriesService wmsProductCategoriesService;
-	
+
+	//商品品牌service
+	 @Autowired
+	 private IWmsProductBrandService wmsProductBrandService;
+
+	//注入货主service
+	 @Autowired
+	 private IWmsCargoOwnersService wmsCargoOwnersService;
+
+	 //注入商品分类service
+	 @Autowired
+	 private IWmsProductCategoriesService wmsProductCategoriesService;
+
+	 //注入商品图片service
+	 @Autowired
+	 private IWmsProductImagesService wmsProductImagesService;
+
 	/**
 	 * 分页列表查询
 	 *
@@ -71,67 +90,45 @@ public class WmsProductsController extends JeecgController<WmsProducts, IWmsProd
         QueryWrapper<WmsProducts> queryWrapper = QueryGenerator.initQueryWrapper(wmsProducts, req.getParameterMap());
 		Page<WmsProducts> page = new Page<WmsProducts>(pageNo, pageSize);
 		IPage<WmsProducts> pageList = wmsProductsService.page(page, queryWrapper);
-
-		if(pageList.getRecords().size() <= 0){
+		if(pageList.getTotal()<=0){
 			return Result.OK(pageList);
 		}
+		/**
+		 // 查询仓库id
+		 List<String> warehousIds = pageList.getRecords().stream().map(item -> item.getWarehouseId()).collect(Collectors.toList());
 
-		List<String> ownerIds = pageList.getRecords().stream()
-				.map(WmsProducts::getOwnerId)
-				.filter(oConvertUtils::isNotEmpty)
-				.distinct()
-				.collect(Collectors.toList());
-		List<String> productBrandIds = pageList.getRecords().stream()
-				.map(WmsProducts::getProductBrand)
-				.filter(oConvertUtils::isNotEmpty)
-				.distinct()
-				.collect(Collectors.toList());
-		List<String> categoryIds = pageList.getRecords().stream()
-				.map(WmsProducts::getCategoryId)
-				.filter(oConvertUtils::isNotEmpty)
-				.distinct()
-				.collect(Collectors.toList());
+		 //获取mapper
+		 BaseMapper<WmsWarehouses> baseMapper = wmsWarehousesService.getBaseMapper();
+		 // 查询仓库信息
+		 List<WmsWarehouses> wmsWarehouses = baseMapper.selectBatchIds(warehousIds);
+		 // 设置仓库信息
+		 pageList.getRecords().stream().forEach(item -> {
+		 item.setWarehouse(wmsWarehouses.stream().filter(warehouse -> warehouse.getId().equals(item.getWarehouseId())).findFirst().orElse(null));
+		 });
+		 */
+		//按上边注释的代码实现根据货主id关联查询货主名称
+		List<String> ownerIds = pageList.getRecords().stream().map(item -> item.getOwnerId()).collect(Collectors.toList());
 
-		List<WmsCargoOwners> cargoOwners = Collections.emptyList();
-		if(!ownerIds.isEmpty()){
-			BaseMapper<WmsCargoOwners> cargoOwnersMapper = wmsCargoOwnersService.getBaseMapper();
-			cargoOwners = cargoOwnersMapper.selectByIds(ownerIds);
-		}
-
-		List<WmsProductBrand> productBrands = Collections.emptyList();
-		if(!productBrandIds.isEmpty()){
-			BaseMapper<WmsProductBrand> productBrandMapper = wmsProductBrandService.getBaseMapper();
-			productBrands = productBrandMapper.selectByIds(productBrandIds);
-		}
-
-		List<WmsProductCategories> categories = Collections.emptyList();
-		if(!categoryIds.isEmpty()){
-			BaseMapper<WmsProductCategories> productCategoriesMapper = wmsProductCategoriesService.getBaseMapper();
-			categories = productCategoriesMapper.selectByIds(categoryIds);
-		}
-
-		List<WmsCargoOwners> finalCargoOwners = cargoOwners;
-		List<WmsProductBrand> finalProductBrands = productBrands;
-		List<WmsProductCategories> finalCategories = categories;
-		pageList.getRecords().forEach(item -> {
-			WmsCargoOwners cargoOwner = finalCargoOwners.stream()
-					.filter(owner -> owner.getId().equals(item.getOwnerId()))
-					.findFirst().orElse(new WmsCargoOwners());
-			item.setOwnerName(cargoOwner.getOwnerName());
-
-			WmsProductBrand productBrand = finalProductBrands.stream()
-					.filter(brand -> brand.getId().equals(item.getProductBrand()))
-					.findFirst().orElse(new WmsProductBrand());
-			item.setProductBrandName(productBrand.getName());
-
-			WmsProductCategories productCategory = finalCategories.stream()
-					.filter(category -> category.getId().equals(item.getCategoryId()))
-					.findFirst().orElse(new WmsProductCategories());
-			item.setCategoryName(productCategory.getCategoryName());
+		List<WmsCargoOwners> wmsCargoOwners = wmsCargoOwnersService.listByIds(ownerIds);
+		pageList.getRecords().stream().forEach(item -> {
+			item.setOwnerName(wmsCargoOwners.stream().filter(owner -> owner.getId().equals(item.getOwnerId())).findFirst().map(WmsCargoOwners::getOwnerName).orElse(null));
 		});
+		//按上边注释的代码实现根据分类id关联查询分类名称
+		List<String> categoryIds = pageList.getRecords().stream().map(item -> item.getCategoryId()).collect(Collectors.toList());
+		List<WmsProductCategories> wmsProductCategories = wmsProductCategoriesService.listByIds(categoryIds);
+		pageList.getRecords().stream().forEach(item -> {
+			item.setCategoryName(wmsProductCategories.stream().filter(category -> category.getId().equals(item.getCategoryId())).findFirst().map(WmsProductCategories::getCategoryName).orElse(null));
+		});
+		//现根据品牌id关联查询品牌名称
+		List<String> brandIds = pageList.getRecords().stream().map(item -> item.getProductBrand()).collect(Collectors.toList());
+		List<WmsProductBrand> wmsProductBrands = wmsProductBrandService.listByIds(brandIds);
+		pageList.getRecords().stream().forEach(item -> {
+			item.setProductBrandName(wmsProductBrands.stream().filter(brand -> brand.getId().equals(item.getProductBrand())).findFirst().map(WmsProductBrand::getName).orElse(null));
+		});
+
 		return Result.OK(pageList);
 	}
-	
+
 	/**
 	 *   添加
 	 *
@@ -143,10 +140,13 @@ public class WmsProductsController extends JeecgController<WmsProducts, IWmsProd
 	@RequiresPermissions("goods:wms_products:add")
 	@PostMapping(value = "/add")
 	public Result<String> add(@RequestBody WmsProducts wmsProducts) {
-		wmsProductsService.save(wmsProducts);
+		wmsProductsService.add(wmsProducts);
+		//图片
+		String productImgs = wmsProducts.getProductImgs();
+
 		return Result.OK("添加成功！");
 	}
-	
+
 	/**
 	 *  编辑
 	 *
@@ -158,10 +158,10 @@ public class WmsProductsController extends JeecgController<WmsProducts, IWmsProd
 	@RequiresPermissions("goods:wms_products:edit")
 	@RequestMapping(value = "/edit", method = {RequestMethod.PUT,RequestMethod.POST})
 	public Result<String> edit(@RequestBody WmsProducts wmsProducts) {
-		wmsProductsService.updateById(wmsProducts);
+		wmsProductsService.edit(wmsProducts);
 		return Result.OK("编辑成功!");
 	}
-	
+
 	/**
 	 *   通过id删除
 	 *
@@ -176,7 +176,7 @@ public class WmsProductsController extends JeecgController<WmsProducts, IWmsProd
 		wmsProductsService.removeById(id);
 		return Result.OK("删除成功!");
 	}
-	
+
 	/**
 	 *  批量删除
 	 *
@@ -191,7 +191,7 @@ public class WmsProductsController extends JeecgController<WmsProducts, IWmsProd
 		this.wmsProductsService.removeByIds(Arrays.asList(ids.split(",")));
 		return Result.OK("批量删除成功!");
 	}
-	
+
 	/**
 	 * 通过id查询
 	 *
@@ -203,6 +203,10 @@ public class WmsProductsController extends JeecgController<WmsProducts, IWmsProd
 	@GetMapping(value = "/queryById")
 	public Result<WmsProducts> queryById(@RequestParam(name="id",required=true) String id) {
 		WmsProducts wmsProducts = wmsProductsService.getById(id);
+		//根据商品id查询商品图片，并组成字符串，中间以逗号分隔
+		List<WmsProductImages> wmsProductImages = wmsProductImagesService.list(new LambdaQueryWrapper<WmsProductImages>().eq(WmsProductImages::getProductId, id));
+		String productImgs = wmsProductImages.stream().map(item -> item.getOriginal()).collect(Collectors.joining(","));
+		wmsProducts.setProductImgs(productImgs);
 		if(wmsProducts==null) {
 			return Result.error("未找到对应数据");
 		}
