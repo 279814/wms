@@ -3,6 +3,8 @@ package org.jeecg.modules.wms.inorder.service;
 import org.jeecg.modules.wms.inorder.entity.WmsStockInOrderItems;
 import org.jeecg.modules.wms.inorder.entity.WmsStockInOrders;
 import com.baomidou.mybatisplus.extension.service.IService;
+import org.jeecg.modules.wms.inorder.vo.WmsStockInOrdersPage;
+
 import java.io.Serializable;
 import java.util.Collection;
 import java.util.List;
@@ -10,7 +12,7 @@ import java.util.List;
 /**
  * @Description: 入库单主表
  * @Author: jeecg-boot
- * @Date:   2026-05-15
+ * @Date:   2025-08-30
  * @Version: V1.0
  */
 public interface IWmsStockInOrdersService extends IService<WmsStockInOrders> {
@@ -27,7 +29,17 @@ public interface IWmsStockInOrdersService extends IService<WmsStockInOrders> {
 	 * @param wmsStockInOrderItemsList
 	 */
 	public void saveMain(WmsStockInOrders wmsStockInOrders,List<WmsStockInOrderItems> wmsStockInOrderItemsList) ;
-	
+	/**
+	 * 审核入库单
+	 * @param wmsStockInOrdersPage
+	 */
+	void audit(WmsStockInOrdersPage wmsStockInOrdersPage);
+
+	/**
+	 * 提交审核
+	 * @param wmsStockInOrdersPage
+	 */
+	void submitAudit(WmsStockInOrdersPage wmsStockInOrdersPage);
 	/**
 	 * 修改一对多
 	 *
@@ -37,26 +49,12 @@ public interface IWmsStockInOrdersService extends IService<WmsStockInOrders> {
 	public void updateMain(WmsStockInOrders wmsStockInOrders,List<WmsStockInOrderItems> wmsStockInOrderItemsList);
 
 	/**
-	 * 提交审核
-	 *
-	 * @param id 入库单id
-	 */
-	public void submitAudit(String id);
-
-	/**
-	 * 审核入库单
-	 *
-	 * @param wmsStockInOrders 入库单审核结果
-	 */
-	public void audit(WmsStockInOrders wmsStockInOrders);
-	
-	/**
 	 * 删除一对多
 	 *
 	 * @param id
 	 */
 	public void delMain (String id);
-	
+
 	/**
 	 * 批量删除一对多
 	 *
@@ -72,9 +70,10 @@ public interface IWmsStockInOrdersService extends IService<WmsStockInOrders> {
 	String updateReceivedStatus(String stockInOrderId);
 
 	/**
-	 * 添加上架完成状态
-	 * @param stockInOrderId 入库单id
-	 * @return 添加后的入库单状态
+	 *  更新上架完成状态
+	 *  @param stockInOrderId 入库单id
+	 * @return 更新后的入库单状态
 	 */
-    String updatePutawayStatus(String stockInOrderId);
+	String updatePutawayStatus(String stockInOrderId);
+
 }

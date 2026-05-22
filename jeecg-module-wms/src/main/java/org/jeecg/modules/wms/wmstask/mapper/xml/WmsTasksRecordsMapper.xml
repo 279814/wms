@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="org.jeecg.modules.wms.wmstask.mapper.WmsTasksRecordsMapper">
-
     <select id="queryList" resultType="org.jeecg.modules.wms.wmstask.entity.WmsTasksRecords" parameterType="org.jeecg.modules.wms.wmstask.entity.WmsTasksRecords">
         select a.*,ww.warehouse_name ,b.product_name,wco.owner_name,wsio.order_number stock_in_order_number
         from wms_tasks_records a

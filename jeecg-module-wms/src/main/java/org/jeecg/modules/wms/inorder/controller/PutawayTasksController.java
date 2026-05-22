@@ -32,6 +32,8 @@ public class PutawayTasksController {
     @Autowired
    private IWmsTasksService wmsTasksService;
 
+//   @Autowired
+//   private IPutawayTasksService putawayTasksService;
 
    @Autowired
    private IWmsTasksRecordsService wmsTasksRecordsService;
@@ -42,7 +44,7 @@ public class PutawayTasksController {
                                   @RequestParam(name="pageNo", defaultValue="1") Integer pageNo,
                                   @RequestParam(name="pageSize", defaultValue="10") Integer pageSize,
                                   HttpServletRequest req) {
-       //todo 设置任务类型为上架任务
+       //todo 设置任务类型为收货任务
        IPage<WmsTasks> wmsTasksIPage = wmsTasksService.list(wmsTasks, pageNo, pageSize);
        return Result.OK(wmsTasksIPage);
    }
@@ -52,7 +54,7 @@ public class PutawayTasksController {
                                   @RequestParam(name="pageNo", defaultValue="1") Integer pageNo,
                                   @RequestParam(name="pageSize", defaultValue="10") Integer pageSize,
                                   HttpServletRequest req) {
-       //todo 设置任务类型为上架任务
+       //todo 设置任务类型为收货任务
        IPage<WmsTasksRecords> records = wmsTasksRecordsService.pageList(wmsTasksRecords, pageNo, pageSize);
        return Result.OK(records);
    }

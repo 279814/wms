@@ -1,54 +1,55 @@
 package org.jeecg.modules.wms.inorder.controller;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.shiro.SecurityUtils;
-import org.apache.shiro.authz.annotation.RequiresPermissions;
-import org.jeecg.common.api.vo.Result;
-import org.jeecg.common.aspect.annotation.AutoLog;
-import org.jeecg.common.system.query.QueryGenerator;
-import org.jeecg.common.system.vo.LoginUser;
-import org.jeecg.common.util.oConvertUtils;
-import org.jeecg.modules.wms.goods.entity.WmsCargoOwners;
-import org.jeecg.modules.wms.goods.service.IWmsCargoOwnersService;
-import org.jeecg.modules.wms.inorder.entity.WmsStockInOrderItems;
-import org.jeecg.modules.wms.inorder.entity.WmsStockInOrders;
-import org.jeecg.modules.wms.inorder.service.IWmsStockInOrderItemsService;
-import org.jeecg.modules.wms.inorder.service.IWmsStockInOrdersService;
-import org.jeecg.modules.wms.inorder.vo.WmsStockInOrdersPage;
-import org.jeecg.modules.wms.warehouse.entity.WmsWarehouses;
-import org.jeecg.modules.wms.warehouse.service.IWmsWarehousesService;
-import org.jeecgframework.poi.excel.ExcelImportUtil;
-import org.jeecgframework.poi.excel.def.NormalExcelConstants;
-import org.jeecgframework.poi.excel.entity.ExportParams;
-import org.jeecgframework.poi.excel.entity.ImportParams;
-import org.jeecgframework.poi.excel.view.JeecgEntityExcelView;
-import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.multipart.MultipartHttpServletRequest;
-import org.springframework.web.servlet.ModelAndView;
-
+import java.io.UnsupportedEncodingException;
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.HashMap;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.def.NormalExcelConstants;
+import org.jeecgframework.poi.excel.entity.ExportParams;
+import org.jeecgframework.poi.excel.entity.ImportParams;
+import org.jeecgframework.poi.excel.view.JeecgEntityExcelView;
+import org.jeecg.common.system.vo.LoginUser;
+import org.apache.shiro.SecurityUtils;
+import org.jeecg.common.api.vo.Result;
+import org.jeecg.common.system.query.QueryGenerator;
+import org.jeecg.common.system.query.QueryRuleEnum;
+import org.jeecg.common.util.oConvertUtils;
+import org.jeecg.modules.wms.inorder.entity.WmsStockInOrderItems;
+import org.jeecg.modules.wms.inorder.entity.WmsStockInOrders;
+import org.jeecg.modules.wms.inorder.vo.WmsStockInOrdersPage;
+import org.jeecg.modules.wms.inorder.service.IWmsStockInOrdersService;
+import org.jeecg.modules.wms.inorder.service.IWmsStockInOrderItemsService;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.extern.slf4j.Slf4j;
+import com.alibaba.fastjson.JSON;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
+import org.jeecg.common.aspect.annotation.AutoLog;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
 
 
  /**
  * @Description: 入库单主表
  * @Author: jeecg-boot
- * @Date:   2026-05-15
+ * @Date:   2025-08-30
  * @Version: V1.0
  */
 @Tag(name="入库单主表")
@@ -60,11 +61,7 @@ public class WmsStockInOrdersController {
 	private IWmsStockInOrdersService wmsStockInOrdersService;
 	@Autowired
 	private IWmsStockInOrderItemsService wmsStockInOrderItemsService;
-	@Autowired
-	private IWmsCargoOwnersService wmsCargoOwnersService;
-	@Autowired
-	private IWmsWarehousesService wmsWarehousesService;
-	
+
 	/**
 	 * 分页列表查询
 	 *
@@ -84,48 +81,9 @@ public class WmsStockInOrdersController {
         QueryWrapper<WmsStockInOrders> queryWrapper = QueryGenerator.initQueryWrapper(wmsStockInOrders, req.getParameterMap());
 		Page<WmsStockInOrders> page = new Page<WmsStockInOrders>(pageNo, pageSize);
 		IPage<WmsStockInOrders> pageList = wmsStockInOrdersService.page(page, queryWrapper);
-		if(pageList.getRecords().size()<=0){
-			return Result.OK(pageList);
-		}
-		List<String> ownerIds = pageList.getRecords().stream()
-				.map(WmsStockInOrders::getOwnerId)
-				.filter(oConvertUtils::isNotEmpty)
-				.distinct()
-				.collect(Collectors.toList());
-		List<String> warehouseIds = pageList.getRecords().stream()
-				.map(WmsStockInOrders::getWarehouseId)
-				.filter(oConvertUtils::isNotEmpty)
-				.distinct()
-				.collect(Collectors.toList());
-
-		List<WmsCargoOwners> wmsCargoOwners = new ArrayList<>();
-		if(ownerIds.size()>0){
-			BaseMapper<WmsCargoOwners> ownerMapper = wmsCargoOwnersService.getBaseMapper();
-			wmsCargoOwners = ownerMapper.selectBatchIds(ownerIds);
-		}
-		List<WmsWarehouses> wmsWarehouses = new ArrayList<>();
-		if(warehouseIds.size()>0){
-			BaseMapper<WmsWarehouses> warehouseMapper = wmsWarehousesService.getBaseMapper();
-			wmsWarehouses = warehouseMapper.selectBatchIds(warehouseIds);
-		}
-
-		List<WmsCargoOwners> finalWmsCargoOwners = wmsCargoOwners;
-		List<WmsWarehouses> finalWmsWarehouses = wmsWarehouses;
-		pageList.getRecords().forEach(item -> {
-			WmsCargoOwners owner = finalWmsCargoOwners.stream()
-					.filter(cargoOwner -> cargoOwner.getId().equals(item.getOwnerId()))
-					.findFirst()
-					.orElse(new WmsCargoOwners());
-			item.setOwnerName(owner.getOwnerName());
-			WmsWarehouses warehouse = finalWmsWarehouses.stream()
-					.filter(wmsWarehouse -> wmsWarehouse.getId().equals(item.getWarehouseId()))
-					.findFirst()
-					.orElse(new WmsWarehouses());
-			item.setWarehouseName(warehouse.getWarehouseName());
-		});
 		return Result.OK(pageList);
 	}
-	
+
 	/**
 	 *   添加
 	 *
@@ -140,9 +98,10 @@ public class WmsStockInOrdersController {
 		WmsStockInOrders wmsStockInOrders = new WmsStockInOrders();
 		BeanUtils.copyProperties(wmsStockInOrdersPage, wmsStockInOrders);
 		wmsStockInOrdersService.add(wmsStockInOrders);
+//		wmsStockInOrdersService.saveMain(wmsStockInOrders, wmsStockInOrdersPage.getWmsStockInOrderItemsList());
 		return Result.OK("添加成功！");
 	}
-	
+
 	/**
 	 *  编辑
 	 *
@@ -163,37 +122,31 @@ public class WmsStockInOrdersController {
 		wmsStockInOrdersService.updateMain(wmsStockInOrders, wmsStockInOrdersPage.getWmsStockInOrderItemsList());
 		return Result.OK("编辑成功!");
 	}
-
-	/**
-	 * 提交审核
-	 *
-	 * @param id
-	 * @return
-	 */
-	@AutoLog(value = "入库单主表-提交审核")
-	@Operation(summary="入库单主表-提交审核")
-	@RequiresPermissions("inorder:wms_stock_in_orders:edit")
-	@PostMapping(value = "/submitAudit")
-	public Result<String> submitAudit(@RequestParam(name="id",required=true) String id) {
-		wmsStockInOrdersService.submitAudit(id);
-		return Result.OK("提交审核成功!");
-	}
-
-	/**
-	 * 审核
-	 *
-	 * @param wmsStockInOrders
-	 * @return
-	 */
-	@AutoLog(value = "入库单主表-审核")
-	@Operation(summary="入库单主表-审核")
-	@RequiresPermissions("inorder:wms_stock_in_orders:edit")
-	@PostMapping(value = "/audit")
-	public Result<String> audit(@RequestBody WmsStockInOrders wmsStockInOrders) {
-		wmsStockInOrdersService.audit(wmsStockInOrders);
-		return Result.OK("审核成功!");
-	}
-	
+	 /**
+	  * 提交审核
+	  */
+	 @AutoLog(value = "入库单主表-提交审核")
+	 @Operation(summary="入库单主表-提交审核")
+//	 @RequiresPermissions("inorder:wms_stock_in_orders:submitaudit")
+	 @PostMapping(value = "/submitAudit")
+	 public Result<String> submit(@RequestBody WmsStockInOrdersPage wmsStockInOrdersPage) {
+		 wmsStockInOrdersService.submitAudit(wmsStockInOrdersPage);
+		 return Result.OK("提交成功！");
+	 }
+	 /**
+	  *  审核
+	  *
+	  * @param wmsStockInOrdersPage
+	  * @return
+	  */
+	 @AutoLog(value = "入库单主表-审核")
+	 @Operation(summary="入库单主表-审核")
+	 @RequiresPermissions("inorder:wms_stock_in_orders:audit")
+	 @RequestMapping(value = "/audit", method = {RequestMethod.PUT,RequestMethod.POST})
+	 public Result<String> audit(@RequestBody WmsStockInOrdersPage wmsStockInOrdersPage) {
+		 wmsStockInOrdersService.audit(wmsStockInOrdersPage);
+		 return Result.OK("审核完成!");
+	 }
 	/**
 	 *   通过id删除
 	 *
@@ -208,7 +161,7 @@ public class WmsStockInOrdersController {
 		wmsStockInOrdersService.delMain(id);
 		return Result.OK("删除成功!");
 	}
-	
+
 	/**
 	 *  批量删除
 	 *
@@ -223,7 +176,7 @@ public class WmsStockInOrdersController {
 		this.wmsStockInOrdersService.delBatchMain(Arrays.asList(ids.split(",")));
 		return Result.OK("批量删除成功！");
 	}
-	
+
 	/**
 	 * 通过id查询
 	 *
@@ -241,29 +194,20 @@ public class WmsStockInOrdersController {
 		return Result.OK(wmsStockInOrders);
 
 	}
-	
-//	/**
-//	 * 通过id查询
-//	 *
-//	 * @param id
-//	 * @return
-//	 */
-//	//@AutoLog(value = "入库单明细通过主表ID查询")
-//	@Operation(summary="入库单明细主表ID查询")
-//	@GetMapping(value = "/queryWmsStockInOrderItemsByMainId")
-//	public Result<List<WmsStockInOrderItems>> queryWmsStockInOrderItemsListByMainId(@RequestParam(name="id",required=true) String id) {
-//		List<WmsStockInOrderItems> wmsStockInOrderItemsList = wmsStockInOrderItemsService.selectByMainId(id);
-//		return Result.OK(wmsStockInOrderItemsList);
-//	}
 
-	 @Operation(summary="入库单明细-通主表ID查询")
-	 @GetMapping(value = "/queryWmsStockInOrderItemsByMainId")
-	 public Result<List<WmsStockInOrderItems>> queryWmsStockInOrderItemsListByMainId
-			 (@RequestParam(name="id",required=true) String id) {
-		 List<WmsStockInOrderItems> wmsStockInOrderItemsList = wmsStockInOrderItemsService.selectByMainId(id);
-		 return Result.OK(wmsStockInOrderItemsList );
-	 }
-
+	/**
+	 * 通过id查询
+	 *
+	 * @param id
+	 * @return
+	 */
+	//@AutoLog(value = "入库单明细通过主表ID查询")
+	@Operation(summary="入库单明细主表ID查询")
+	@GetMapping(value = "/queryWmsStockInOrderItemsByMainId")
+	public Result<List<WmsStockInOrderItems>> queryWmsStockInOrderItemsListByMainId(@RequestParam(name="id",required=true) String id) {
+		List<WmsStockInOrderItems> wmsStockInOrderItemsList = wmsStockInOrderItemsService.selectByMainId(id);
+		return Result.OK(wmsStockInOrderItemsList);
+	}
 
     /**
     * 导出excel

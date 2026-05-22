@@ -64,7 +64,7 @@ public class WmsProductsImport implements Serializable {
     @ExcelProperty("是否保质期管控")
     private Integer isExpiryControlled;
    /**状态*/
-    @ExcelProperty("状态")
+    @ExcelProperty("status")
     private String status;
     //货主名称
     @ExcelProperty("货主名称")

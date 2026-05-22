@@ -1,27 +1,48 @@
 package org.jeecg.modules.wms.inventory.controller;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.shiro.authz.annotation.RequiresPermissions;
 import org.jeecg.common.api.vo.Result;
-import org.jeecg.common.aspect.annotation.AutoLog;
-import org.jeecg.common.system.base.controller.JeecgController;
+import org.jeecg.common.system.query.QueryGenerator;
+import org.jeecg.common.system.query.QueryRuleEnum;
+import org.jeecg.common.util.oConvertUtils;
 import org.jeecg.modules.wms.inventory.entity.WmsInventory;
 import org.jeecg.modules.wms.inventory.service.IWmsInventoryService;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.extern.slf4j.Slf4j;
+
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.def.NormalExcelConstants;
+import org.jeecgframework.poi.excel.entity.ExportParams;
+import org.jeecgframework.poi.excel.entity.ImportParams;
+import org.jeecgframework.poi.excel.view.JeecgEntityExcelView;
+import org.jeecg.common.system.base.controller.JeecgController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.servlet.ModelAndView;
-
-import java.util.Arrays;
+import com.alibaba.fastjson.JSON;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Operation;
+import org.jeecg.common.aspect.annotation.AutoLog;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
 
  /**
  * @Description: 库存表
  * @Author: jeecg-boot
- * @Date:   2026-05-21
+ * @Date:   2025-08-30
  * @Version: V1.0
  */
 @Tag(name="库存表")
@@ -31,7 +52,7 @@ import java.util.Arrays;
 public class WmsInventoryController extends JeecgController<WmsInventory, IWmsInventoryService> {
 	@Autowired
 	private IWmsInventoryService wmsInventoryService;
-	
+
 	/**
 	 * 分页列表查询
 	 *
@@ -48,10 +69,10 @@ public class WmsInventoryController extends JeecgController<WmsInventory, IWmsIn
 								   @RequestParam(name="pageNo", defaultValue="1") Integer pageNo,
 								   @RequestParam(name="pageSize", defaultValue="10") Integer pageSize,
 								   HttpServletRequest req) {
-        IPage<WmsInventory> pageList = wmsInventoryService.queryInventoryList(wmsInventory, pageNo, pageSize);
-		return Result.OK(pageList);
+		IPage<WmsInventory> wmsInventoryIPage = wmsInventoryService.queryList(wmsInventory, pageNo, pageSize);
+		return Result.OK(wmsInventoryIPage);
 	}
-	
+
 	/**
 	 *   添加
 	 *
@@ -66,7 +87,7 @@ public class WmsInventoryController extends JeecgController<WmsInventory, IWmsIn
 		wmsInventoryService.save(wmsInventory);
 		return Result.OK("添加成功！");
 	}
-	
+
 	/**
 	 *  编辑
 	 *
@@ -81,7 +102,7 @@ public class WmsInventoryController extends JeecgController<WmsInventory, IWmsIn
 		wmsInventoryService.updateById(wmsInventory);
 		return Result.OK("编辑成功!");
 	}
-	
+
 	/**
 	 *   通过id删除
 	 *
@@ -96,7 +117,7 @@ public class WmsInventoryController extends JeecgController<WmsInventory, IWmsIn
 		wmsInventoryService.removeById(id);
 		return Result.OK("删除成功!");
 	}
-	
+
 	/**
 	 *  批量删除
 	 *
@@ -111,23 +132,23 @@ public class WmsInventoryController extends JeecgController<WmsInventory, IWmsIn
 		this.wmsInventoryService.removeByIds(Arrays.asList(ids.split(",")));
 		return Result.OK("批量删除成功!");
 	}
-	
-    /**
-     * 通过id查询
-     *
-     * @param id
-     * @return
-     */
-    //@AutoLog(value = "库存表-通过id查询")
-    @Operation(summary="库存表-通过id查询")
-    @GetMapping(value = "/queryById")
-    public Result<WmsInventory> queryById(@RequestParam(name="id",required=true) String id) {
-        WmsInventory wmsInventory = wmsInventoryService.queryInventoryById(id);
-        if(wmsInventory==null) {
-            return Result.error("未找到对应数据");
-        }
-        return Result.OK(wmsInventory);
-    }
+
+	/**
+	 * 通过id查询
+	 *
+	 * @param id
+	 * @return
+	 */
+	//@AutoLog(value = "库存表-通过id查询")
+	@Operation(summary="库存表-通过id查询")
+	@GetMapping(value = "/queryById")
+	public Result<WmsInventory> queryById(@RequestParam(name="id",required=true) String id) {
+		WmsInventory wmsInventory = wmsInventoryService.getById(id);
+		if(wmsInventory==null) {
+			return Result.error("未找到对应数据");
+		}
+		return Result.OK(wmsInventory);
+	}
 
     /**
     * 导出excel

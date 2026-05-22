@@ -1,80 +1,69 @@
 package org.jeecg.modules.wms.inorder.service.impl;
 
-import cn.hutool.core.collection.CollectionUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.modules.wms.config.WarehouseDictEnum;
 import org.jeecg.modules.wms.inorder.entity.WmsStockInOrderItems;
 import org.jeecg.modules.wms.inorder.mapper.WmsStockInOrderItemsMapper;
 import org.jeecg.modules.wms.inorder.service.IWmsStockInOrderItemsService;
 import org.jeecg.modules.wms.wmstask.entity.WmsTasksRecords;
 import org.jeecg.modules.wms.wmstask.service.IWmsTasksRecordsService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * @Description: 入库单明细
  * @Author: jeecg-boot
- * @Date:   2026-05-15
+ * @Date:   2025-08-30
  * @Version: V1.0
  */
 @Service
 public class WmsStockInOrderItemsServiceImpl extends ServiceImpl<WmsStockInOrderItemsMapper, WmsStockInOrderItems> implements IWmsStockInOrderItemsService {
-	
+
 	@Autowired
 	private WmsStockInOrderItemsMapper wmsStockInOrderItemsMapper;
+
 	@Autowired
 	private IWmsTasksRecordsService wmsTasksRecordsService;
-	
+
 	@Override
 	public List<WmsStockInOrderItems> selectByMainId(String mainId) {
 		return wmsStockInOrderItemsMapper.selectByMainId(mainId);
 	}
 
-	/**
-	 * 更新收货完成状态
-	 * @param stockInOrderItemId 入库单明细id
-	 */
 	@Override
-	@Transactional(rollbackFor = Exception.class)
 	public void updateReceivedStatus(String stockInOrderItemId) {
 		//查询入库单明细
-		WmsStockInOrderItems wmsStockInOrderItems = getById(stockInOrderItemId);
-		if(wmsStockInOrderItems == null){
-			throw  new JeecgBootException("入库单明细不存在");
-		}
-		//查询任务记录
+		WmsStockInOrderItems stockInOrderItemUpdate = getById(stockInOrderItemId);
+		//根据入库单明细id查询收货记录
 		LambdaQueryWrapper<WmsTasksRecords> eq = new LambdaQueryWrapper<WmsTasksRecords>()
 				.eq(WmsTasksRecords::getStockInOrderItemId, stockInOrderItemId);
-		List<WmsTasksRecords> wmsTasksRecordsList = wmsTasksRecordsService.list(eq);
-		if(CollectionUtil.isEmpty(wmsTasksRecordsList)){
-			throw  new JeecgBootException("任务记录不存在");
-		}
-		int goodQuantity = wmsTasksRecordsList.stream()
-				.filter(wmsTasksRecords -> wmsTasksRecords.getInventoryAttribute().equals(WarehouseDictEnum.INVENTORY_ATTRIBUTE_GOOD.getCode()))
-				.mapToInt(WmsTasksRecords::getExecQuantity).sum();
+		List<WmsTasksRecords> wmsTasksRecords = wmsTasksRecordsService.list(eq);
 
-		int badQuantity = wmsTasksRecordsList.stream()
-				.filter(wmsTasksRecords -> wmsTasksRecords.getInventoryAttribute().equals(WarehouseDictEnum.INVENTORY_ATTRIBUTE_DEFECTIVE.getCode()))
-				.mapToInt(WmsTasksRecords::getExecQuantity).sum();
+		//根据stream流汇总wmsTasksRecords中的不良品数量
+		int badQuantity  = wmsTasksRecords.stream()
+				.filter(wmsTasksRecords1 -> WarehouseDictEnum.INVENTORY_ATTRIBUTE_DEFECTIVE.getCode().equals(wmsTasksRecords1.getInventoryAttribute()))
+				.mapToInt(WmsTasksRecords::getExecQuantity)
+				.sum();
 
-		if(goodQuantity > 0){
-			wmsStockInOrderItems.setReceivedQuantity(goodQuantity);
-		}
+		//根据stream流汇总wmsTasksRecords中的良品数量
+		int goodQuantity  = wmsTasksRecords.stream()
+				.filter(wmsTasksRecords1 -> WarehouseDictEnum.INVENTORY_ATTRIBUTE_GOOD.getCode().equals(wmsTasksRecords1.getInventoryAttribute()))
+				.mapToInt(WmsTasksRecords::getExecQuantity)
+				.sum();
+
 		if(badQuantity > 0){
-			wmsStockInOrderItems.setDefectiveQuantity(badQuantity);
+			stockInOrderItemUpdate.setDefectiveQuantity(badQuantity);
 		}
-		if(wmsStockInOrderItems.getExpectedQuantity().equals(goodQuantity + badQuantity)){
-			wmsStockInOrderItems.setStatus(WarehouseDictEnum.INBOUND_DETAIL_RECEIVED.getCode());
+		if(goodQuantity > 0){
+			stockInOrderItemUpdate.setReceivedQuantity(goodQuantity);
 		}
-		boolean b = updateById(wmsStockInOrderItems);
-		if(!b){
-			throw  new JeecgBootException("更新入库单明细失败");
+
+		if(stockInOrderItemUpdate.getExpectedQuantity().equals(stockInOrderItemUpdate.getReceivedQuantity() + stockInOrderItemUpdate.getDefectiveQuantity())){
+			stockInOrderItemUpdate.setStatus(WarehouseDictEnum.INBOUND_DETAIL_RECEIVED.getCode());
 		}
+		updateById(stockInOrderItemUpdate);
 	}
 
 	/**

@@ -1,5 +1,7 @@
 package org.jeecg.modules.wms.inventory.vo;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -70,7 +72,7 @@ public class WmsInventoryTransParam {
     @DateTimeFormat(pattern="yyyy-MM-dd HH:mm:ss")
     @Schema(description = "执行时间")
     private Date operationTime;
-    
+
     /**是否可售 is_sellable*/
     @Excel(name = "是否可售 is_sellable", width = 15)
     @Schema(description = "是否可售 is_sellable")

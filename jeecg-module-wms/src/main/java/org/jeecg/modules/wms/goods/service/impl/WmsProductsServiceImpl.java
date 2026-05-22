@@ -1,18 +1,17 @@
 package org.jeecg.modules.wms.goods.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.extension.service.IService;
 import org.jeecg.common.util.RedisUtil;
-import org.jeecg.modules.wms.goods.entity.WmsCargoOwners;
-import org.jeecg.modules.wms.goods.entity.WmsProductBrand;
-import org.jeecg.modules.wms.goods.entity.WmsProductCategories;
-import org.jeecg.modules.wms.goods.entity.WmsProducts;
+import org.jeecg.modules.wms.goods.entity.*;
 import org.jeecg.modules.wms.goods.excel.WmsProductsImport;
 import org.jeecg.modules.wms.goods.mapper.WmsProductsMapper;
 import org.jeecg.modules.wms.goods.service.*;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -39,7 +38,6 @@ public class WmsProductsServiceImpl extends ServiceImpl<WmsProductsMapper, WmsPr
     private IWmsProductImagesService wmsProductImagesService;
     @Autowired
     private IWmsProductBrandService wmsProductBrandService;
-
     @Transactional(rollbackFor = Exception.class)
     @Override
     public void add(WmsProducts wmsProducts) {
@@ -137,7 +135,6 @@ public class WmsProductsServiceImpl extends ServiceImpl<WmsProductsMapper, WmsPr
         code = ownerCode + categoryCode + code;
         return code;
     }
-
     /**
      * 导入商品
      * @param wmsProductsImportList

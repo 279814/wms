@@ -1,32 +1,49 @@
 package org.jeecg.modules.wms.goods.controller;
 
+import java.net.URLEncoder;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
+
 import com.alibaba.excel.EasyExcel;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.shiro.authz.annotation.RequiresPermissions;
+import jakarta.servlet.http.HttpServletResponse;
 import org.jeecg.common.api.vo.Result;
-import org.jeecg.common.aspect.annotation.AutoLog;
-import org.jeecg.common.system.base.controller.JeecgController;
 import org.jeecg.common.system.query.QueryGenerator;
+import org.jeecg.common.system.query.QueryRuleEnum;
+import org.jeecg.common.util.oConvertUtils;
 import org.jeecg.modules.wms.goods.entity.*;
 import org.jeecg.modules.wms.goods.excel.ImportGoodsListener;
 import org.jeecg.modules.wms.goods.excel.WmsProductsImport;
 import org.jeecg.modules.wms.goods.service.*;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.extern.slf4j.Slf4j;
+
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.def.NormalExcelConstants;
+import org.jeecgframework.poi.excel.entity.ExportParams;
+import org.jeecgframework.poi.excel.entity.ImportParams;
+import org.jeecgframework.poi.excel.view.JeecgEntityExcelView;
+import org.jeecg.common.system.base.controller.JeecgController;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.servlet.ModelAndView;
-
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
-import java.util.stream.Collectors;
+import com.alibaba.fastjson.JSON;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.jeecg.common.aspect.annotation.AutoLog;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
 
  /**
  * @Description: 商品信息表
@@ -208,33 +225,36 @@ public class WmsProductsController extends JeecgController<WmsProducts, IWmsProd
     */
     @RequiresPermissions("goods:wms_products:exportXls")
     @RequestMapping(value = "/exportXls")
-    public ModelAndView exportXls(HttpServletRequest request, WmsProducts wmsProducts) {
-        return super.exportXls(request, wmsProducts, WmsProducts.class, "商品信息表");
+    public void exportXls(HttpServletRequest request, HttpServletResponse response,WmsProducts wmsProducts) throws IOException {
+		//查询商品列表
+		Result<IPage<WmsProducts>> iPageResult = queryPageList(wmsProducts, 1, 1000, request);
+		List<WmsProducts> list = iPageResult.getResult().getRecords();
+		// 这里注意 有同学反应使用swagger 会导致各种问题，请直接用浏览器或者用postman
+		response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+		response.setCharacterEncoding("utf-8");
+		// 这里URLEncoder.encode可以防止中文乱码 当然和easyexcel没有关系
+		String fileName = URLEncoder.encode("测试", "UTF-8").replaceAll("\\+", "%20");
+		response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
+		EasyExcel.write(response.getOutputStream(), WmsProducts.class).sheet("模板").doWrite(list);
     }
+//    public ModelAndView exportXls(HttpServletRequest request, WmsProducts wmsProducts) {
+//        return super.exportXls(request, wmsProducts, WmsProducts.class, "商品信息表");
+//    }
 
-//    /**
-//      * 通过excel导入数据
-//    *
-//    * @param request
-//    * @param response
-//    * @return
-//    */
-//    @RequiresPermissions("goods:wms_products:importExcel")
-//    @RequestMapping(value = "/importExcel", method = RequestMethod.POST)
+    /**
+      * 通过excel导入数据
+    *
+    * @param file
+    * @return
+    */
+    @RequiresPermissions("goods:wms_products:importExcel")
+    @RequestMapping(value = "/importExcel", method = RequestMethod.POST)
+    public Result<?> importExcel(MultipartFile  file) throws IOException {
+		EasyExcel.read(file.getInputStream(), WmsProductsImport.class, new ImportGoodsListener(wmsProductsService)).sheet().doRead();
+		return Result.OK("文件导入成功！");
+    }
 //    public Result<?> importExcel(HttpServletRequest request, HttpServletResponse response) {
 //        return super.importExcel(request, response, WmsProducts.class);
 //    }
 
-	 /**
-	  * 通过excel导入数据
-	  *
-	  * @param file
-	  * @return
-	  */
-	 @RequiresPermissions("goods:wms_products:importExcel")
-	 @RequestMapping(value = "/importExcel", method = RequestMethod.POST)
-	 public Result<?> importExcel(MultipartFile file) throws IOException {
-		 EasyExcel.read(file.getInputStream(), WmsProductsImport.class, new ImportGoodsListener(wmsProductsService)).sheet().doRead();
-		 return Result.OK("文件导入成功！");
-	 }
 }
