@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.jeecg.modules.wms.inventory.mapper.WmsInventoryMapper">
+
+    <select id="queryInventoryList" resultType="org.jeecg.modules.wms.inventory.entity.WmsInventory"
+            parameterType="org.jeecg.modules.wms.inventory.entity.WmsInventory">
+        select
+            a.id,
+            a.create_by,
+            a.create_time,
+            a.update_by,
+            a.update_time,
+            a.sys_org_code,
+            a.product_id,
+            a.location_code,
+            a.container_code,
+            a.stock_quantity,
+            a.allocated_quantity,
+            a.available_quantity,
+            a.batch_number,
+            a.stock_in_time,
+            a.expiry_date,
+            a.owner_id,
+            a.is_sellable,
+            a.warehouse_id,
+            wco.owner_code,
+            b.product_code,
+            b.product_name,
+            wco.owner_name,
+            sl.location_type,
+            sz.zone_type,
+            sz.zone_name,
+            ww.warehouse_name
+        from wms_inventory a
+        inner join wms_products b on a.product_id = b.id
+        inner join wms_cargo_owners wco on a.owner_id = wco.id
+        inner join wms_storage_locations sl on a.location_code = sl.location_code
+        inner join wms_storage_zones sz on sl.zone_id = sz.id
+        inner join wms_warehouses ww on a.warehouse_id = ww.id
+        where 1=1
+        <if test="wmsInventory.ownerCode != null and wmsInventory.ownerCode != ''">
+            and wco.owner_code = #{wmsInventory.ownerCode}
+        </if>
+        <if test="wmsInventory.ownerName != null and wmsInventory.ownerName != ''">
+            and wco.owner_name like concat('%', #{wmsInventory.ownerName}, '%')
+        </if>
+        <if test="wmsInventory.productCode != null and wmsInventory.productCode != ''">
+            and b.product_code = #{wmsInventory.productCode}
+        </if>
+        <if test="wmsInventory.productName != null and wmsInventory.productName != ''">
+            and b.product_name like concat('%', #{wmsInventory.productName}, '%')
+        </if>
+        <if test="wmsInventory.productId != null and wmsInventory.productId != ''">
+            and a.product_id = #{wmsInventory.productId}
+        </if>
+        <if test="wmsInventory.locationCode != null and wmsInventory.locationCode != ''">
+            and a.location_code = #{wmsInventory.locationCode}
+        </if>
+        <if test="wmsInventory.containerCode != null and wmsInventory.containerCode != ''">
+            and a.container_code = #{wmsInventory.containerCode}
+        </if>
+        <if test="wmsInventory.batchNumber != null and wmsInventory.batchNumber != ''">
+            and a.batch_number = #{wmsInventory.batchNumber}
+        </if>
+        <if test="wmsInventory.ownerId != null and wmsInventory.ownerId != ''">
+            and a.owner_id = #{wmsInventory.ownerId}
+        </if>
+        <if test="wmsInventory.warehouseId != null and wmsInventory.warehouseId != ''">
+            and a.warehouse_id = #{wmsInventory.warehouseId}
+        </if>
+        <if test="wmsInventory.isSellable != null and wmsInventory.isSellable != ''">
+            and a.is_sellable = #{wmsInventory.isSellable}
+        </if>
+        <if test="wmsInventory.zoneType != null and wmsInventory.zoneType != ''">
+            and sz.zone_type = #{wmsInventory.zoneType}
+        </if>
+        order by a.create_time desc
+    </select>
+
+    <select id="queryInventoryById" resultType="org.jeecg.modules.wms.inventory.entity.WmsInventory">
+        select
+            a.id,
+            a.create_by,
+            a.create_time,
+            a.update_by,
+            a.update_time,
+            a.sys_org_code,
+            a.product_id,
+            a.location_code,
+            a.container_code,
+            a.stock_quantity,
+            a.allocated_quantity,
+            a.available_quantity,
+            a.batch_number,
+            a.stock_in_time,
+            a.expiry_date,
+            a.owner_id,
+            a.is_sellable,
+            a.warehouse_id,
+            wco.owner_code,
+            b.product_code,
+            b.product_name,
+            wco.owner_name,
+            sl.location_type,
+            sz.zone_type,
+            sz.zone_name,
+            ww.warehouse_name
+        from wms_inventory a
+        inner join wms_products b on a.product_id = b.id
+        inner join wms_cargo_owners wco on a.owner_id = wco.id
+        inner join wms_storage_locations sl on a.location_code = sl.location_code
+        inner join wms_storage_zones sz on sl.zone_id = sz.id
+        inner join wms_warehouses ww on a.warehouse_id = ww.id
+        where a.id = #{id}
+    </select>
+</mapper>
