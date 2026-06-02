@@ -1,14 +1,13 @@
 package org.jeecg.modules.wms.outorder.service.impl;
 
-import cn.hutool.core.util.ObjectUtil;
-import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.extension.plugins.pagination.PageDTO;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
-import org.apache.commons.lang3.StringUtils;
 import org.jeecg.common.exception.JeecgBootException;
 import org.jeecg.common.util.DateUtils;
 import org.jeecg.common.util.RedisUtil;
@@ -16,7 +15,7 @@ import org.jeecg.common.util.oConvertUtils;
 import org.jeecg.modules.wms.config.WarehouseDictEnum;
 import org.jeecg.modules.wms.inventory.entity.WmsInventory;
 import org.jeecg.modules.wms.inventory.service.IWmsInventoryService;
-//import org.jeecg.modules.wms.inventory.service.impl.WmsInventoryTransByAllocation;
+import org.jeecg.modules.wms.inventory.service.impl.WmsInventoryTransByAllocation;
 import org.jeecg.modules.wms.inventory.vo.WmsInventoryTransParam;
 import org.jeecg.modules.wms.outorder.entity.WmsOutOrders;
 import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersAllocation;
@@ -26,15 +25,14 @@ import org.jeecg.modules.wms.outorder.mapper.WmsOutOrdersMapper;
 import org.jeecg.modules.wms.outorder.service.IWmsOutOrdersAllocationService;
 import org.jeecg.modules.wms.outorder.service.IWmsOutOrdersItemsService;
 import org.jeecg.modules.wms.outorder.service.IWmsOutOrdersService;
-import org.springframework.stereotype.Service;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.io.Serializable;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Collection;
-import java.util.Map;
+import java.util.Date;
+import java.util.List;
 import java.util.stream.Collectors;
 
 /**
@@ -55,6 +53,10 @@ public class WmsOutOrdersServiceImpl extends ServiceImpl<WmsOutOrdersMapper, Wms
 	//注入库存service
 	@Autowired
 	private IWmsInventoryService iWmsInventoryService;
+	@Autowired
+	private IWmsInventoryService wmsInventoryService;
+	@Autowired
+	private WmsInventoryTransByAllocation wmsInventoryTransByAllocation;
 
 //	@Autowired
 //	private WmsInventoryTransByAllocation wmsInventoryTransByAllocation;
@@ -205,7 +207,44 @@ public class WmsOutOrdersServiceImpl extends ServiceImpl<WmsOutOrdersMapper, Wms
 	@Transactional(rollbackFor = Exception.class)
 	public String allocateStock(String orderId) {
 
-		return WarehouseDictEnum.OUTBOUND_FAILED.getCode();
+		//查询出库单
+		WmsOutOrders wmsOutOrders = wmsOutOrdersMapper.selectById(orderId);
+		//仓库id
+		String warehouseId = wmsOutOrders.getWarehouseId();
+		//出库单状态
+		String status = wmsOutOrders.getStatus();
+		//状态为审核通过状态或分配失败时才能继续
+		if(!(WarehouseDictEnum.OUTBOUND_APPROVED.getCode().equals(status))
+				&&!(WarehouseDictEnum.OUTBOUND_FAILED.getCode().equals(status))){
+			throw new JeecgBootException("非审核通过状态、分配失败状态出库单不允许分配库存");
+		}
+		//查询出库单明细
+		List<WmsOutOrdersItems> skuItems = wmsOutOrdersItemsService.selectByMainId(orderId);
+		//找到未分配的出库单明细(状态为创建状态为分配失败状态)
+		List<WmsOutOrdersItems> unAllocatedItems = skuItems.stream()
+				.filter(item -> WarehouseDictEnum.OUTBOUND_DETAIL_CREATED.getCode().equals(item.getStatus()) || WarehouseDictEnum.OUTBOUND_DETAIL_FAILED.getCode().equals(item.getStatus()))
+				.collect(Collectors.toList());
+		//如果未分配的出库单明细为空则返回已分配
+		if(CollectionUtils.isEmpty(unAllocatedItems)){
+			return WarehouseDictEnum.OUTBOUND_ALLOCATED.getCode();
+		}
+		//遍历未分配的出库单明细
+		for(WmsOutOrdersItems skuItem:unAllocatedItems) {
+			//查询可用库存列表
+			List<WmsInventory> wmsInventories = wmsInventoryService.selectAvailableBySku(warehouseId, skuItem);
+
+
+			//进行库存分配
+			String s = allocateStockToItems(skuItem, wmsInventories);
+			//如果分配失败则抛出异常
+			if(!s.equals(WarehouseDictEnum.OUTBOUND_DETAIL_ALLOCATED.getCode())){
+				throw new JeecgBootException("分配库存失败");
+			}
+		}
+
+		//更新出库单分配状态
+		String allocateStatus = updateAllocateStatus(orderId);
+		return allocateStatus;
 	}
 
 
@@ -306,6 +345,69 @@ public class WmsOutOrdersServiceImpl extends ServiceImpl<WmsOutOrdersMapper, Wms
 		//更新状态为审核通过或审核不通过
 		wmsOutOrdersEntity.setStatus(wmsOutOrders.getStatus());
 		updateById(wmsOutOrdersEntity);
+	}
+
+	/**
+	 * 为商品分配库存
+	 * @param item 需分配的出库明细
+	 * @param availableStocks 可用库存明细
+	 * @return  分配状态
+	 */
+	@Transactional(rollbackFor = Exception.class)
+	public String allocateStockToItems(WmsOutOrdersItems item, List<WmsInventory> availableStocks) {
+
+		//遍历可用库存
+		for(WmsInventory inventory:availableStocks){
+			//商品计划分配数量
+			Integer expectedQuantity = item.getExpectedQuantity();
+			//已分配数量
+			Integer allocatedQuantity = item.getAllocatedQuantity();
+			//剩余分配数量
+			Integer remainingQuantity = expectedQuantity - allocatedQuantity;
+			//如果分配完成，退出循环
+			if(remainingQuantity<=0){
+				break;
+			}
+			//可用库存数量
+			Integer availableQuantity = inventory.getAvailableQuantity();
+			if(availableQuantity<=0){
+				continue;
+			}
+			//本次要分配数量
+			Integer allocateQuantity = Math.min(availableQuantity, remainingQuantity);
+
+			//向库存分配表插入记录
+			WmsOutOrdersAllocation wmsOutOrdersAllocation = new WmsOutOrdersAllocation();
+			wmsOutOrdersAllocation.setOrderId(item.getOrderId());
+			wmsOutOrdersAllocation.setOrderItemId(item.getId());
+			wmsOutOrdersAllocation.setSkuId(item.getSkuId());
+			wmsOutOrdersAllocation.setLocationCode(inventory.getLocationCode());
+			wmsOutOrdersAllocation.setBatchNumber(inventory.getBatchNumber());
+			wmsOutOrdersAllocation.setContainerCode(inventory.getContainerCode());
+			wmsOutOrdersAllocation.setAllocatedQuantity(allocateQuantity);
+			wmsOutOrdersAllocation.setInventoryId(inventory.getId());
+			outOrdersAllocationService.save(wmsOutOrdersAllocation);
+
+			//锁定库存
+			WmsInventoryTransParam wmsInventoryTransParam = new WmsInventoryTransParam();
+			wmsInventoryTransParam.setProductId(item.getSkuId());
+			wmsInventoryTransParam.setExecQuantity(allocateQuantity);
+			wmsInventoryTransParam.setSourceLocationCode(inventory.getLocationCode());
+			wmsInventoryTransParam.setWarehouseId(inventory.getWarehouseId());
+			wmsInventoryTransParam.setBatchNumber(inventory.getBatchNumber());
+			wmsInventoryTransParam.setTransactionType(WarehouseDictEnum.INVENTORY_ALLOCATION.getCode());
+			wmsInventoryTransParam.setOperationTime(new Date());
+			wmsInventoryTransByAllocation.transfer(wmsInventoryTransParam);
+
+			//更新出库单明细中分配数量
+			wmsOutOrdersItemsService.allocateStock(item.getId(), allocateQuantity);
+			//查询最新的item
+			item = wmsOutOrdersItemsService.getById(item.getId());
+		}
+		//更新出库单明细的状态(已分配或分配失败)
+		String allocateStatus = wmsOutOrdersItemsService.updateAllocateStatus(item.getId());
+
+		return allocateStatus;
 	}
 
 

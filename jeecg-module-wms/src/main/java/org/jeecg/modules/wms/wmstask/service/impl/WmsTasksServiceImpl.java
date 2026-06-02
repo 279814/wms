@@ -246,6 +246,10 @@ public class WmsTasksServiceImpl extends ServiceImpl<WmsTasksMapper, WmsTasks> i
         //2.添加任务执行记录
         //目标仓库id
         wmsTasksRecords.setTargetWarehouseId(wmsTasks.getTargetWarehouseId());
+        //波次id
+        wmsTasksRecords.setWaveOrderId(wmsTasks.getWaveOrderId());
+        //波次明细id
+        wmsTasksRecords.setWaveSkuSummaryId(wmsTasks.getWaveSkuSummaryId());
         //入库单id
         wmsTasksRecords.setStockInOrderId(wmsTasks.getStockInOrderId());
         //入库单明细id

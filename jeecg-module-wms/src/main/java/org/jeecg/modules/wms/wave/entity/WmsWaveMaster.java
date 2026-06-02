@@ -1,18 +1,17 @@
 package org.jeecg.modules.wms.wave.entity;
 
-import java.io.Serializable;
-import java.io.UnsupportedEncodingException;
-import java.util.Date;
-
-import com.baomidou.mybatisplus.annotation.*;
-import org.jeecgframework.poi.excel.annotation.Excel;
-import org.jeecg.common.constant.ProvinceCityArea;
-import org.jeecg.common.util.SpringContextUtils;
-import lombok.Data;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import org.springframework.format.annotation.DateTimeFormat;
-import org.jeecg.common.aspect.annotation.Dict;
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+import org.jeecgframework.poi.excel.annotation.Excel;
+import org.springframework.format.annotation.DateTimeFormat;
+
+import java.io.Serializable;
+import java.util.Date;
 
 /**
  * @Description: 波次主表
@@ -109,4 +108,13 @@ public class WmsWaveMaster implements Serializable {
     @TableField(exist = false)
     @Schema(description = "仓库名称")
     private String warehouseName;
+    /**拣货路径*/
+    @Excel(name = "拣货路径", width = 15)
+    @Schema(description = "拣货路径")
+    private String pickPath;
+
+    /**拣货路径图片*/
+    @Excel(name = "拣货路径图片", width = 15)
+    @Schema(description = "拣货路径图片")
+    private String pickPathImg;
 }

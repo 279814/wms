@@ -4,12 +4,12 @@ import com.alibaba.fastjson.JSON;
 import com.sf.csim.express.service.CallExpressServiceTools;
 import com.sf.csim.express.service.HttpClientUtil;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.UnsupportedEncodingException;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
 
 /**
  * @author Mr.M
@@ -17,6 +17,7 @@ import java.util.UUID;
  * @description 顺丰接口工具类
  * @date 2025/7/14 20:32
  */
+@Slf4j
 public class SfExpressUtil {
     private static String client_code;// 客户编码
     private static String check_word;// 校验密码
@@ -80,7 +81,19 @@ public class SfExpressUtil {
         params.put("serviceCode", serviceCode);// 接口服务码
         params.put("timestamp", timeStamp);
         params.put("msgData", requestBody);
-        params.put("msgDigest", tools.getMsgDigest(requestBody, timeStamp, check_word));
+
+        try {
+            String toVerifyText = requestBody+timeStamp+check_word;
+            MessageDigest md5 = MessageDigest.getInstance("MD5");
+            md5.update(toVerifyText.getBytes("UTF-8"));
+            byte[] md = md5.digest();
+            String msgDigest = Base64.getEncoder().encodeToString(md);
+            params.put("msgDigest", msgDigest);
+        } catch (NoSuchAlgorithmException e) {
+            e.printStackTrace();
+        }
+
+//        params.put("msgDigest", tools.getMsgDigest(requestBody, timeStamp, check_word));
 
         // System.out.println(params.get("requestID"));
         long startTime = System.currentTimeMillis();

@@ -6,7 +6,6 @@ import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.document.splitter.DocumentSplitters;
-import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiTokenizer;
@@ -14,8 +13,6 @@ import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.rag.query.router.DefaultQueryRouter;
 import dev.langchain4j.rag.query.router.QueryRouter;
-import dev.langchain4j.store.embedding.EmbeddingMatch;
-import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.EmbeddingStoreIngestor;
 import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
@@ -25,7 +22,10 @@ import org.apache.tika.parser.AutoDetectParser;
 import org.jeecg.ai.factory.AiModelFactory;
 import org.jeecg.ai.factory.AiModelOptions;
 import org.jeecg.common.exception.JeecgBootException;
-import org.jeecg.common.util.*;
+import org.jeecg.common.util.AssertUtils;
+import org.jeecg.common.util.FileDownloadUtils;
+import org.jeecg.common.util.UUIDGenerator;
+import org.jeecg.common.util.oConvertUtils;
 import org.jeecg.modules.airag.common.handler.IEmbeddingHandler;
 import org.jeecg.modules.airag.common.vo.knowledge.KnowledgeSearchResult;
 import org.jeecg.modules.airag.llm.config.EmbedStoreConfigBean;
@@ -38,6 +38,11 @@ import org.jeecg.modules.airag.llm.entity.AiragModel;
 import org.jeecg.modules.airag.llm.service.IAiragKnowledgeService;
 import org.jeecg.modules.airag.llm.service.IAiragModelService;
 import org.jetbrains.annotations.NotNull;
+import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
@@ -81,6 +86,8 @@ public class EmbeddingHandler implements IEmbeddingHandler {
 
     @Autowired
     KnowConfigBean knowConfigBean;
+    @Autowired
+    private VectorStore pgVectorStore;
 
     /**
      * 默认分段长度
@@ -122,6 +129,68 @@ public class EmbeddingHandler implements IEmbeddingHandler {
      * @date 2025/2/18 11:52
      */
     public Map<String, Object> embeddingDocument(String knowId, AiragKnowledgeDoc doc) {
+        AiragKnowledge airagKnowledge = airagKnowledgeService.getById(knowId);
+        AssertUtils.assertNotEmpty("知识库不存在", airagKnowledge);
+        AssertUtils.assertNotEmpty("请先为知识库配置向量模型库", airagKnowledge.getEmbedId());
+        AssertUtils.assertNotEmpty("文档不能为空", doc);
+        // 读取文档
+        String content = doc.getContent();
+        String docId = doc.getId();
+        // 向量化并存储
+        if (oConvertUtils.isEmpty(content)) {
+            switch (doc.getType()) {
+                case KNOWLEDGE_DOC_TYPE_FILE:
+                    //解析文件
+                    if (knowConfigBean.isEnableMinerU()) {
+                        parseFileByMinerU(doc);
+                    }
+                    content = parseFile(doc);
+                    break;
+                case KNOWLEDGE_DOC_TYPE_WEB:
+                    // TODO author: chenrui for:读取网站内容 date:2025/2/18
+                    break;
+            }
+        }
+        //update-begin---author:chenrui ---date:20250307  for：[QQYUN-11443]【AI】是不是应该把标题也生成到向量库里，标题一般是有意义的------------
+        if (oConvertUtils.isNotEmpty(doc.getTitle())) {
+            content = doc.getTitle() + "\n\n" + content;
+        }
+
+        //update-end---author:chenrui ---date:20250307  for：[QQYUN-11443]【AI】是不是应该把标题也生成到向量库里，标题一般是有意义的------------
+        FilterExpressionBuilder b = new FilterExpressionBuilder();
+        Filter.Expression expression = b.eq("docId", docId).build();
+        pgVectorStore.delete(expression);
+
+        //创建元信息
+        HashMap<String, Object> metadataMap = new HashMap<>();
+        metadataMap.put(EMBED_STORE_METADATA_DOCID, doc.getId());
+        metadataMap.put(EMBED_STORE_METADATA_KNOWLEDGEID, doc.getKnowledgeId());
+        metadataMap.put(EMBED_STORE_METADATA_DOCNAME, FilenameUtils.getName(doc.getTitle()));
+        // 使用Spring AI方式处理文档向量化和存储
+        // 创建Document对象
+        org.springframework.ai.document.Document springDocument = new org.springframework.ai.document.Document(
+                content,
+                metadataMap
+        );
+        // 分段器 - 使用Spring AI的DocumentSplitter(如果可用)或自定义实现
+        TokenTextSplitter textSplitter = new TokenTextSplitter();
+        List<org.springframework.ai.document.Document> documents = textSplitter.apply(List.of(springDocument));
+        //在documents的metadata中添加index序号
+        for (int i = 0; i < documents.size(); i++) {
+            Map<String, Object> metadata = documents.get(i).getMetadata();
+            //设置序号
+            metadata.put("index", i);
+            //设置文档名称为原文档名称(i)
+            metadata.put(EMBED_STORE_METADATA_DOCNAME, metadata.get(EMBED_STORE_METADATA_DOCNAME) + "(" + i + ")");
+        }
+        pgVectorStore.add(documents);
+
+        embeddingDocument_old(knowId, doc);
+
+        // 构建返回的元数据
+        return metadataMap;
+    }
+    public Map<String, Object> embeddingDocument_old(String knowId, AiragKnowledgeDoc doc) {
         AiragKnowledge airagKnowledge = airagKnowledgeService.getById(knowId);
         AssertUtils.assertNotEmpty("知识库不存在", airagKnowledge);
         AssertUtils.assertNotEmpty("请先为知识库配置向量模型库", airagKnowledge.getEmbedId());
@@ -226,37 +295,66 @@ public class EmbeddingHandler implements IEmbeddingHandler {
         AiragKnowledge knowledge = airagKnowledgeService.getById(knowId);
         AssertUtils.assertNotEmpty("知识库不存在", knowledge);
         AssertUtils.assertNotEmpty("请填写查询内容", queryText);
-        AiragModel model = getEmbedModelData(knowledge.getEmbedId());
-
-        AiModelOptions modelOp = buildModelOptions(model);
-        EmbeddingModel embeddingModel = AiModelFactory.createEmbeddingModel(modelOp);
-        Embedding queryEmbedding = embeddingModel.embed(queryText).content();
-
-        topNumber = oConvertUtils.getInteger(topNumber, modelOp.getTopNumber());
-        similarity = oConvertUtils.getDou(similarity, modelOp.getSimilarity());
-        EmbeddingSearchRequest embeddingSearchRequest = EmbeddingSearchRequest.builder()
-                .queryEmbedding(queryEmbedding)
-                .maxResults(topNumber)
-                .minScore(similarity)
-                .filter(metadataKey(EMBED_STORE_METADATA_KNOWLEDGEID).isEqualTo(knowId))
+        FilterExpressionBuilder b = new FilterExpressionBuilder();
+        Filter.Expression expression = b.eq("knowledgeId", knowId).build();
+        SearchRequest.Builder builder = SearchRequest.builder();
+        SearchRequest request  = builder.query(queryText)// 搜索内容
+                .filterExpression(expression)// 过滤器
+                .topK(topNumber)// 返回数量
+                .similarityThreshold(similarity)// 只有相似度得分高于该阈值的结果才会被返回
                 .build();
+        List<org.springframework.ai.document.Document> documents = pgVectorStore.similaritySearch(request);
 
-        EmbeddingStore<TextSegment> embeddingStore = getEmbedStore(model);
-        List<EmbeddingMatch<TextSegment>> relevant = embeddingStore.search(embeddingSearchRequest).matches();
         List<Map<String, Object>> result = new ArrayList<>();
-        if (oConvertUtils.isObjectNotEmpty(relevant)) {
-            result = relevant.stream().map(matchRes -> {
+        if (oConvertUtils.isObjectNotEmpty(documents)) {
+            result = documents.stream().map(matchRes -> {
                 Map<String, Object> data = new HashMap<>();
-                data.put("score", matchRes.score());
-                data.put("content", matchRes.embedded().text());
-                Metadata metadata = matchRes.embedded().metadata();
-                data.put("chunk", metadata.getInteger("index"));
-                data.put(EMBED_STORE_METADATA_DOCNAME, metadata.getString(EMBED_STORE_METADATA_DOCNAME));
+                data.put("score", matchRes.getScore());
+                data.put("content", matchRes.getText());
+                Map<String, Object> metadata = matchRes.getMetadata();
+                data.put("chunk", metadata.get("index"));
+                data.put(EMBED_STORE_METADATA_DOCNAME, metadata.get(EMBED_STORE_METADATA_DOCNAME));
                 return data;
             }).collect(Collectors.toList());
         }
         return result;
     }
+//    public List<Map<String, Object>> searchEmbedding(String knowId, String queryText, Integer topNumber, Double similarity) {
+//        AssertUtils.assertNotEmpty("请选择知识库", knowId);
+//        AiragKnowledge knowledge = airagKnowledgeService.getById(knowId);
+//        AssertUtils.assertNotEmpty("知识库不存在", knowledge);
+//        AssertUtils.assertNotEmpty("请填写查询内容", queryText);
+//        AiragModel model = getEmbedModelData(knowledge.getEmbedId());
+//
+//        AiModelOptions modelOp = buildModelOptions(model);
+//        EmbeddingModel embeddingModel = AiModelFactory.createEmbeddingModel(modelOp);
+//        Embedding queryEmbedding = embeddingModel.embed(queryText).content();
+//
+//        topNumber = oConvertUtils.getInteger(topNumber, modelOp.getTopNumber());
+//        similarity = oConvertUtils.getDou(similarity, modelOp.getSimilarity());
+//        EmbeddingSearchRequest embeddingSearchRequest = EmbeddingSearchRequest.builder()
+//                .queryEmbedding(queryEmbedding)
+//                .maxResults(topNumber)
+//                .minScore(similarity)
+//                .filter(metadataKey(EMBED_STORE_METADATA_KNOWLEDGEID).isEqualTo(knowId))
+//                .build();
+//
+//        EmbeddingStore<TextSegment> embeddingStore = getEmbedStore(model);
+//        List<EmbeddingMatch<TextSegment>> relevant = embeddingStore.search(embeddingSearchRequest).matches();
+//        List<Map<String, Object>> result = new ArrayList<>();
+//        if (oConvertUtils.isObjectNotEmpty(relevant)) {
+//            result = relevant.stream().map(matchRes -> {
+//                Map<String, Object> data = new HashMap<>();
+//                data.put("score", matchRes.score());
+//                data.put("content", matchRes.embedded().text());
+//                Metadata metadata = matchRes.embedded().metadata();
+//                data.put("chunk", metadata.getInteger("index"));
+//                data.put(EMBED_STORE_METADATA_DOCNAME, metadata.getString(EMBED_STORE_METADATA_DOCNAME));
+//                return data;
+//            }).collect(Collectors.toList());
+//        }
+//        return result;
+//    }
 
     /**
      * 获取向量查询路由

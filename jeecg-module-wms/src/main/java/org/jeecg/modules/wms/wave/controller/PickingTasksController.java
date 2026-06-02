@@ -43,6 +43,8 @@ public class PickingTasksController {
     @Autowired
     private IWmsTasksRecordsService wmsTasksRecordsService;
 
+
+
    @Operation(summary="待拣货任务查询")
    @GetMapping(value = "/list")
    public Result<IPage<WmsTasks>> pickinglist(WmsTasks wmsTasks,
@@ -186,5 +188,17 @@ public class PickingTasksController {
        return Result.OK(wmsTasks);
    }
 
+    /**
+     * 查看拣货路径
+     */
+    @AutoLog(value = "任务表-查看拣货路径")
+    @Operation(summary="任务表-查看拣货路径")
+    @GetMapping(value = "/viewPickPath")
+    public Result<HashMap<String, String>> viewPickPath(@RequestParam(name="waveId",required=true) String waveId) {
+        String svg = pickingTasksService.viewPickPath(waveId);
+        HashMap<String, String> stringStringHashMap = new HashMap<>();
+        stringStringHashMap.put("svg", svg);
+        return Result.OK(stringStringHashMap);
+    }
 
 }

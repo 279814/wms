@@ -1,14 +1,10 @@
 package org.jeecg.modules.wms.outorder.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import org.apache.ibatis.annotations.Param;
-import org.jeecg.common.api.vo.Result;
-import org.jeecg.modules.wms.inventory.entity.WmsInventory;
-import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersAllocation;
-import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersItems;
-import org.jeecg.modules.wms.outorder.entity.WmsOutOrders;
 import com.baomidou.mybatisplus.extension.service.IService;
-import org.springframework.transaction.annotation.Transactional;
+import org.jeecg.modules.wms.inventory.entity.WmsInventory;
+import org.jeecg.modules.wms.outorder.entity.WmsOutOrders;
+import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersItems;
 
 import java.io.Serializable;
 import java.util.Collection;
@@ -120,4 +116,11 @@ public interface IWmsOutOrdersService extends IService<WmsOutOrders> {
 	void audit(WmsOutOrders wmsOutOrders);
 
 
+	/**
+	 * 为商品分配库存
+	 * @param item 需分配的出库明细
+	 * @param availableStocks 可用库存明细
+	 * @return  分配状态
+	 */
+	public String allocateStockToItems(WmsOutOrdersItems item, List<WmsInventory> availableStocks);
 }

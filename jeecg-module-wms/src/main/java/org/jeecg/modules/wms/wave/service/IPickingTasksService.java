@@ -2,9 +2,6 @@ package org.jeecg.modules.wms.wave.service;
 
 import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersItems;
 import org.jeecg.modules.wms.wmstask.entity.WmsTasksRecords;
-import org.jeecg.modules.wms.wmstask.service.IWmsTasksRecordsService;
-import org.jeecg.modules.wms.wmstask.service.IWmsTasksService;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -43,5 +40,13 @@ public interface IPickingTasksService  {
      * @param wmsOutOrdersItemsList 出库单明细id
      */
     public void completeSorting(List<WmsOutOrdersItems> wmsOutOrdersItemsList);
+
+    /**
+     * 获取拣货路径
+     * @param waveId 波次id
+     * @return svg代码
+     */
+    public String viewPickPath(String waveId);
+
 
 }

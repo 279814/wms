@@ -1,9 +1,10 @@
 package org.jeecg.modules.wms.outorder.mapper;
 
-import java.util.List;
-import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersAllocation;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
+import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersAllocation;
+
+import java.util.List;
 
 /**
  * @Description: 出库单分配明细
@@ -38,5 +39,6 @@ public interface WmsOutOrdersAllocationMapper extends BaseMapper<WmsOutOrdersAll
 	 * 根据波次统计出库单的商品分配数量
 	 */
 	public List<WmsOutOrdersAllocation> selectAllocatedQuantityByWaveId(String waveId);
+
 
 }

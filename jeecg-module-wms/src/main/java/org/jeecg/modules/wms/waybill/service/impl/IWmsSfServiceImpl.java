@@ -3,7 +3,6 @@ package org.jeecg.modules.wms.waybill.service.impl;
 import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpEntity;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
@@ -12,8 +11,12 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.util.EntityUtils;
 import org.jeecg.common.constant.ProvinceCityArea;
 import org.jeecg.modules.wms.goods.entity.WmsCargoOwners;
+import org.jeecg.modules.wms.goods.entity.WmsProducts;
 import org.jeecg.modules.wms.goods.service.IWmsCargoOwnersService;
+import org.jeecg.modules.wms.goods.service.IWmsProductsService;
 import org.jeecg.modules.wms.outorder.entity.WmsOutOrders;
+import org.jeecg.modules.wms.outorder.entity.WmsOutOrdersItems;
+import org.jeecg.modules.wms.outorder.service.IWmsOutOrdersItemsService;
 import org.jeecg.modules.wms.shipment.entity.WmsShipment;
 import org.jeecg.modules.wms.waybill.service.IWmsSfService;
 import org.jeecg.modules.wms.waybill.sf.SfApiResponse;
@@ -44,6 +47,10 @@ public class IWmsSfServiceImpl implements IWmsSfService {
 
     @Autowired
     private IWmsCargoOwnersService wmsCargoOwnersService;
+    @Autowired
+    private IWmsOutOrdersItemsService wmsOutOrdersItemsService;
+    @Autowired
+    private IWmsProductsService wmsProductsService;
 
     /**
      * 请求快递平台获取运单号
@@ -56,58 +63,60 @@ public class IWmsSfServiceImpl implements IWmsSfService {
         SfOrderInfo sfOrderInfo = new SfOrderInfo();
         /**
          * {
-         * 	"cargoDetails": [{
-         * 		"amount": 308.0,
-         * 		"count": 1.0,
-         * 		"name": "君宝牌地毯",
-         * 		"unit": "个",
-         * 		"volume": 0.0,
-         * 		"weight": 0.1
+         *     "cargoDetails": [{
+         *        "amount": 308.0,
+         *        "count": 1.0,
+         *        "name": "君宝牌地毯",
+         *        "unit": "个",
+         *        "volume": 0.0,
+         *        "weight": 0.1
          *        }],
-         * 	"contactInfoList": [{
-         * 		"address": "十堰市丹江口市公园路155号",
-         * 		"city": "十堰市",
-         * 		"company": "清雅轩保健品专营店",
-         * 		"contact": "张三丰",
-         * 		"contactType": 1,
-         * 		"county": "武当山风景区",
-         * 		"mobile": "17006805888",
-         * 		"province": "湖北省"
+         *     "contactInfoList": [{
+         *        "address": "十堰市丹江口市公园路155号",
+         *        "city": "十堰市",
+         *        "company": "清雅轩保健品专营店",
+         *        "contact": "张三丰",
+         *        "contactType": 1,
+         *        "county": "武当山风景区",
+         *        "mobile": "17006805888",
+         *        "province": "湖北省"
          *    }, {
-         * 		"address": "湖北省襄阳市襄城区环城东路122号",
-         * 		"city": "襄阳市",
-         * 		"contact": "郭襄阳",
-         * 		"county": "襄城区",
-         * 		"contactType": 2,
-         * 		"mobile": "18963828829",
-         * 		"province": "湖北省"
+         *        "address": "湖北省襄阳市襄城区环城东路122号",
+         *        "city": "襄阳市",
+         *        "contact": "郭襄阳",
+         *        "county": "襄城区",
+         *        "contactType": 2,
+         *        "mobile": "18963828829",
+         *        "province": "湖北省"
          *    }],
-         * 	"customsInfo": {},
-         * 	"expressTypeId": 2,
-         * 	"extraInfoList": [],
-         * 	"isOneselfPickup": 0,
-         * 	"language": "zh-CN",
-         * 	"orderId": "QIAO-20200618-00522",
-         * 	"parcelQty": 3,
-         * 	"payMethod": 1,
-         * 	"totalWeight": 6,
-         * 	"monthlyCard":7551234567
+         *     "customsInfo": {},
+         *     "expressTypeId": 2,
+         *     "extraInfoList": [],
+         *     "isOneselfPickup": 0,
+         *     "language": "zh-CN",
+         *     "orderId": "QIAO-20200618-00522",
+         *     "parcelQty": 3,
+         *     "payMethod": 1,
+         *     "totalWeight": 6,
+         *     "monthlyCard":7551234567
          *    }
          */
+        //包裹总重量
+
         sfOrderInfo.setOrderId(order.getOrderNo());
         sfOrderInfo.setOrderId(order.getOrderNo());
-        sfOrderInfo.setPayMethod(1);
+        sfOrderInfo.setPayMethod(1);//寄付
         sfOrderInfo.setParcelQty(shipments.size());//包裹数量
-        sfOrderInfo.setTotalWeight(6);//测试数据
+        sfOrderInfo.setTotalWeight(shipments.stream().mapToDouble(WmsShipment::getTotalWeight).sum());//包裹总重
         sfOrderInfo.setMonthlyCard(SfExpressUtil.getMonthly_card());
-        sfOrderInfo.setExpressTypeId(2);
+        sfOrderInfo.setExpressTypeId(2);//顺丰标快
         sfOrderInfo.setLanguage("zh-CN");
-        sfOrderInfo.setIsOneselfPickup(0);
+        sfOrderInfo.setIsOneselfPickup(0);//客户不同意快件自取
         //联系人信息
         List<SfOrderInfo.ContactInfo> contactInfoList = new ArrayList<>();
         //收件人信息
         SfOrderInfo.ContactInfo contactInfo = new SfOrderInfo.ContactInfo();
-        contactInfo.setContactType(2);
+        contactInfo.setContactType(2);//1，寄件方信息 2，到件方信息
         contactInfo.setContact(order.getConsignee());
         contactInfo.setMobile(order.getContact());
         contactInfo.setProvince(order.getShippingProvince());
@@ -121,7 +130,7 @@ public class IWmsSfServiceImpl implements IWmsSfService {
         //查询货主信息
         WmsCargoOwners cargoOwner = wmsCargoOwnersService.getById(ownerId);
         SfOrderInfo.ContactInfo senderInfo = new SfOrderInfo.ContactInfo();
-        senderInfo.setContactType(1);
+        senderInfo.setContactType(1);//1，寄件方信息 2，到件方信息
         senderInfo.setContact(cargoOwner.getOwnerName());
         senderInfo.setMobile(cargoOwner.getPhone());
         senderInfo.setProvince(cargoOwner.getCity());
@@ -133,22 +142,37 @@ public class IWmsSfServiceImpl implements IWmsSfService {
         sfOrderInfo.setContactInfoList(contactInfoList);
         //商品信息
         List<SfOrderInfo.CargoDetail> cargoDetails = new ArrayList<>();
+        //查询出库单明细
+        List<WmsOutOrdersItems> wmsOutOrdersItems = wmsOutOrdersItemsService.selectByMainId(order.getId());
+        // 遍历
+        for (WmsOutOrdersItems item : wmsOutOrdersItems) {
+            //查询商品
+            WmsProducts product = wmsProductsService.getById(item.getSkuId());
+            SfOrderInfo.CargoDetail cargoDetail = new SfOrderInfo.CargoDetail();
+            cargoDetail.setName(product.getProductName());
+            cargoDetail.setWeight(product.getNetWeight());//单位重量
+            cargoDetail.setCount(item.getPackedQuantity());
+            cargoDetail.setVolume(0.0);//体积
+            cargoDetail.setAmount(308.0);//价格
+            cargoDetails.add(cargoDetail);
+            sfOrderInfo.setCargoDetails(cargoDetails);
+        }
         //测试数据
-        SfOrderInfo.CargoDetail cargoDetail = new SfOrderInfo.CargoDetail();
-        cargoDetail.setName("君宝牌地毯");
-        cargoDetail.setWeight(0.1);
-        cargoDetail.setCount(1.0);
-        cargoDetail.setVolume(0.0);
-        cargoDetail.setAmount(308.0);
-        cargoDetails.add(cargoDetail);
-        sfOrderInfo.setCargoDetails(cargoDetails);
+//        SfOrderInfo.CargoDetail cargoDetail = new SfOrderInfo.CargoDetail();
+//        cargoDetail.setName("君宝牌地毯");
+//        cargoDetail.setWeight(0.1);
+//        cargoDetail.setCount(1.0);
+//        cargoDetail.setVolume(0.0);
+//        cargoDetail.setAmount(308.0);
+//        cargoDetails.add(cargoDetail);
+//        sfOrderInfo.setCargoDetails(cargoDetails);
         //生成json
         String sfOrderInfoJson = JSON.toJSONString(sfOrderInfo);
         String responseBody = SfExpressUtil.post(SfExpressUtil.EXP_RECE_CREATE_ORDER, sfOrderInfoJson);
         /**
          * {"apiErrorMsg":"","apiResponseID":"0001980D3635003FCDC966C657C6883F","apiResultCode":"A1000","apiResultData":"{\"success\":false,\"errorCode\":\"8016\",\"errorMsg\":\"重复下单\",\"msgData\":null}"}
          */
-//		HashMap hashMap = JSON.parseObject("{\"success\":false,\"errorCode\":\"8016\",\"errorMsg\":\"重复下单\",\"msgData\":null}", HashMap.class);
+//    HashMap hashMap = JSON.parseObject("{\"success\":false,\"errorCode\":\"8016\",\"errorMsg\":\"重复下单\",\"msgData\":null}", HashMap.class);
         //将响应结果转换成SfApiResponse
         SfApiResponse sfApiResponse = JSON.parseObject(responseBody, SfApiResponse.class);
         String apiResultDataJson = sfApiResponse.getApiResultData();
@@ -157,9 +181,9 @@ public class IWmsSfServiceImpl implements IWmsSfService {
         if ("重复下单".equals(apiResultData11.getErrorMsg())) {
             /**
              * {
-             * 	"searchType": "1",
-             * 	"orderId": "QIAO-20200618-00522",
-             * 	"language": "zh-cn"
+             *     "searchType": "1",
+             *     "orderId": "QIAO-20200618-00522",
+             *     "language": "zh-cn"
              * }
              */
             //查询订单请求对象
@@ -184,7 +208,11 @@ public class IWmsSfServiceImpl implements IWmsSfService {
             }
 
         }
-        return null;
+        String msgData = apiResultData11.getMsgData();
+        SfApiResponse.MsgData apiResultData1 = JSON.parseObject(msgData, SfApiResponse.MsgData.class);
+        List<SfApiResponse.WaybillNoInfo> waybillNoInfoList = apiResultData1.getWaybillNoInfoList();
+            List<String> waybillNos = waybillNoInfoList.stream().map(SfApiResponse.WaybillNoInfo::getWaybillNo).collect(Collectors.toList());
+            return waybillNos;
     }
 
     @Override

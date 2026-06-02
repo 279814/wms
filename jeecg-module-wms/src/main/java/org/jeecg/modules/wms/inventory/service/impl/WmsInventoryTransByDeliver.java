@@ -1,6 +1,5 @@
 package org.jeecg.modules.wms.inventory.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.apache.commons.lang3.StringUtils;
@@ -12,10 +11,6 @@ import org.jeecg.modules.wms.inventory.mapper.WmsInventoryTransMapper;
 import org.jeecg.modules.wms.inventory.service.IWmsInventoryService;
 import org.jeecg.modules.wms.inventory.service.IWmsInventoryTransService;
 import org.jeecg.modules.wms.inventory.vo.WmsInventoryTransParam;
-import org.jeecg.modules.wms.warehouse.entity.WmsStorageLocations;
-import org.jeecg.modules.wms.warehouse.service.IWmsStorageLocationsService;
-import org.jeecg.modules.wms.warehouse.service.IWmsStorageZonesService;
-import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,7 +61,7 @@ public class WmsInventoryTransByDeliver extends ServiceImpl<WmsInventoryTransMap
          *
          */
         //根据源储位编码、商品id、容器编码查询库存表
-        WmsInventory wmsInventorySource = wmsInventoryService.getInventoryByUniqueKey(inventoryTransParam.getProductId(), inventoryTransParam.getSourceLocationCode(), null);
+        WmsInventory wmsInventorySource = wmsInventoryService.getInventoryByUniqueKey(inventoryTransParam.getProductId(), inventoryTransParam.getSourceLocationCode(), inventoryTransParam.getBatchNumber());
         //如果wmsInventorySource为空则抛出异常
         if (wmsInventorySource == null) {
             //抛出异常
@@ -76,8 +71,8 @@ public class WmsInventoryTransByDeliver extends ServiceImpl<WmsInventoryTransMap
                 .eq(WmsInventory::getId, wmsInventorySource.getId())
                 .setSql("stock_quantity=stock_quantity-{0}", inventoryTransParam.getExecQuantity())
                 .setSql("allocated_quantity=allocated_quantity-{0}", inventoryTransParam.getExecQuantity())
-                .ge(WmsInventory::getStockQuantity,inventoryTransParam.getExecQuantity())
-                .ge(WmsInventory::getAllocatedQuantity,inventoryTransParam.getExecQuantity());
+                .ge(WmsInventory::getStockQuantity, inventoryTransParam.getExecQuantity())
+                .ge(WmsInventory::getAllocatedQuantity, inventoryTransParam.getExecQuantity());
         boolean update = wmsInventoryService.update(null, wmsInventoryLambdaUpdateWrapper);
         if (!update) {
             //抛出异常
@@ -87,8 +82,8 @@ public class WmsInventoryTransByDeliver extends ServiceImpl<WmsInventoryTransMap
         WmsInventoryTrans wmsInventoryTrans = new WmsInventoryTrans();
         wmsInventoryTrans.setProductId(inventoryTransParam.getProductId());
         wmsInventoryTrans.setLocationCode(inventoryTransParam.getSourceLocationCode());
-//        wmsInventoryTrans.setBatchNumber(inventoryTransParam.getBatchNumber());
-        wmsInventoryTrans.setChangeQuantity(inventoryTransParam.getExecQuantity()*-1);
+        wmsInventoryTrans.setBatchNumber(inventoryTransParam.getBatchNumber());
+        wmsInventoryTrans.setChangeQuantity(inventoryTransParam.getExecQuantity() * -1);
         wmsInventoryTrans.setTransactionType(inventoryTransParam.getTransactionType());
         wmsInventoryTrans.setRemarks(inventoryTransParam.getRemarks());
         wmsInventoryTrans.setTransactionTime(new Date());

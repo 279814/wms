@@ -1,18 +1,13 @@
 package org.jeecg.modules.wms.wave.service.impl;
 
-import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import jakarta.annotation.Resource;
-import org.apache.shiro.SecurityUtils;
+import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import org.jeecg.common.exception.JeecgBootException;
-import org.jeecg.common.system.vo.LoginUser;
 import org.jeecg.modules.wms.config.WarehouseDictEnum;
 import org.jeecg.modules.wms.goods.entity.WmsProducts;
 import org.jeecg.modules.wms.goods.service.IWmsProductsService;
-import org.jeecg.modules.wms.inventory.service.IWmsInventoryService;
-//import org.jeecg.modules.wms.inventory.service.impl.WmsInventoryTransByPick;
 import org.jeecg.modules.wms.inventory.service.impl.WmsInventoryTransByPick;
 import org.jeecg.modules.wms.inventory.vo.WmsInventoryTransParam;
 import org.jeecg.modules.wms.outorder.entity.WmsOutOrders;
@@ -22,6 +17,10 @@ import org.jeecg.modules.wms.outorder.mapper.WmsOutOrdersAllocationMapper;
 import org.jeecg.modules.wms.outorder.service.IWmsOutOrdersAllocationService;
 import org.jeecg.modules.wms.outorder.service.IWmsOutOrdersItemsService;
 import org.jeecg.modules.wms.outorder.service.IWmsOutOrdersService;
+import org.jeecg.modules.wms.pickroute.MultiProductPickingRouteOptimized;
+import org.jeecg.modules.wms.pickroute.dto.Location;
+import org.jeecg.modules.wms.pickroute.dto.Node;
+import org.jeecg.modules.wms.pickroute.dto.Product;
 import org.jeecg.modules.wms.warehouse.entity.WmsStorageLocations;
 import org.jeecg.modules.wms.warehouse.entity.WmsStorageZones;
 import org.jeecg.modules.wms.warehouse.service.IWmsStorageLocationsService;
@@ -29,7 +28,6 @@ import org.jeecg.modules.wms.warehouse.service.IWmsStorageZonesService;
 import org.jeecg.modules.wms.wave.entity.WmsShortageRegistration;
 import org.jeecg.modules.wms.wave.entity.WmsWaveMaster;
 import org.jeecg.modules.wms.wave.entity.WmsWaveSkuSummary;
-import org.jeecg.modules.wms.wave.mapper.WmsWaveMasterMapper;
 import org.jeecg.modules.wms.wave.service.IPickingTasksService;
 import org.jeecg.modules.wms.wave.service.IWmsShortageRegistrationService;
 import org.jeecg.modules.wms.wave.service.IWmsWaveMasterService;
@@ -38,13 +36,13 @@ import org.jeecg.modules.wms.wmstask.entity.WmsTasks;
 import org.jeecg.modules.wms.wmstask.entity.WmsTasksRecords;
 import org.jeecg.modules.wms.wmstask.service.IWmsTasksRecordsService;
 import org.jeecg.modules.wms.wmstask.service.IWmsTasksService;
-import org.jeecg.modules.wms.wmstask.service.impl.WmsTasksRecordsServiceImpl;
-import org.jeecg.modules.wms.wmstask.service.impl.WmsTasksServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
 import java.util.stream.Collectors;
 
 /**
@@ -116,7 +114,110 @@ public class PickingTasksServiceImpl implements IPickingTasksService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void createPickTask(String waveId) {
+        //查询波次表
+        WmsWaveMaster wmsWaveMaster = wmsWaveMasterService.getById(waveId);
+        //更新波次状态由创建到拣货中
+        LambdaUpdateWrapper<WmsWaveMaster> set = new LambdaUpdateWrapper<WmsWaveMaster>()
+                .eq(WmsWaveMaster::getId, waveId)
+                .eq(WmsWaveMaster::getStatus, WarehouseDictEnum.WAVE_CREATED.getCode())
+                .set(WmsWaveMaster::getStatus, WarehouseDictEnum.WAVE_PICKING.getCode());
+        boolean update = wmsWaveMasterService.update(null, set);
+        if (!update){
+            throw new JeecgBootException("更新波次状态为拣货中失败");
+        }
 
+        IPage<WmsOutOrdersAllocation> page = wmsOutOrdersAllocationService.selectAllocatedQuantityByWaveId(waveId, 1, 100);
+        if(page.getRecords().isEmpty()){
+            throw new JeecgBootException("没有找到波次下的库存分配明细");
+        }
+
+        int n = 1;
+        while(true){
+            List<WmsWaveSkuSummary> collect = page.getRecords().stream().map(wmsOutOrdersAllocation -> {
+                WmsWaveSkuSummary wmsWaveSkuSummary = new WmsWaveSkuSummary();
+                wmsWaveSkuSummary.setWaveId(waveId);
+                wmsWaveSkuSummary.setSkuId(wmsOutOrdersAllocation.getSkuId());
+                wmsWaveSkuSummary.setOwnerId(wmsOutOrdersAllocation.getOwnerId());
+                wmsWaveSkuSummary.setProductBarcode(wmsOutOrdersAllocation.getProductBarcode());
+                wmsWaveSkuSummary.setLocationCode(wmsOutOrdersAllocation.getLocationCode());
+                wmsWaveSkuSummary.setBatchNumber(wmsOutOrdersAllocation.getBatchNumber());
+                wmsWaveSkuSummary.setAllocatedQuantity(wmsOutOrdersAllocation.getAllocatedQuantity());
+                wmsWaveSkuSummary.setPickedQuantity(0);
+                //默认状态 拣货中
+                wmsWaveSkuSummary.setStatus(WarehouseDictEnum.WAVESKU_PICKING.getCode());
+                return wmsWaveSkuSummary;
+            }).collect(Collectors.toList());
+            boolean saveBatch = wmsWaveSkuSummaryService.saveBatch(collect);
+            if (!saveBatch){
+                throw new JeecgBootException("批量插入波次拣货明细表失败");
+            }
+            //创建拣货任务
+            List<WmsTasks> wmsTasksList = collect.stream().map(wmsWaveSkuSummary -> {
+                //创建收货任务
+                WmsTasks wmsTasks = new WmsTasks();
+                //任务类型,拣货任务
+                wmsTasks.setTaskType(WarehouseDictEnum.TASK_TYPE_PICKING.getCode());
+                //任务状态，已创建
+                wmsTasks.setTaskStatus(WarehouseDictEnum.TASK_STATUS_CREATED.getCode());
+                //任务创建时间
+                wmsTasks.setCreateTime(new Date());
+                //任务号
+                wmsTasks.setTaskNumber(wmsTasksService.generateTaskCode());
+                //波次id
+                wmsTasks.setWaveOrderId(waveId);
+                //商品id
+                wmsTasks.setProductId(wmsWaveSkuSummary.getSkuId());
+                //商品待拣货数量
+                wmsTasks.setQuantity(wmsWaveSkuSummary.getAllocatedQuantity());
+                //来源储位编码
+                wmsTasks.setSourceLocationCode(wmsWaveSkuSummary.getLocationCode());
+                //来源仓库
+                wmsTasks.setSourceWarehouseId(wmsWaveMaster.getWarehouseId());
+                //目的仓库
+                wmsTasks.setTargetWarehouseId(wmsWaveMaster.getWarehouseId());
+                //商品批次号
+                wmsTasks.setBatchNumber(wmsWaveSkuSummary.getBatchNumber());
+                //目的储位编码
+                wmsTasks.setTargetLocationCode("");
+                //波次拣货明细id
+                wmsTasks.setWaveSkuSummaryId(wmsWaveSkuSummary.getId());
+                //完成数量为0
+                wmsTasks.setCompletedQuantity(0);
+                return wmsTasks;
+            }).collect(Collectors.toList());
+            boolean saveBatch1 = wmsTasksService.saveBatch(wmsTasksList);
+            if (!saveBatch1){
+                throw new JeecgBootException("批量插入拣货任务表失败");
+            }
+
+            page = wmsOutOrdersAllocationService.selectAllocatedQuantityByWaveId(waveId, ++n, 100);
+            if(page.getRecords().isEmpty()){
+                break;
+            }
+        }
+
+        //更新出库单和出库单明细表为拣货中
+        LambdaUpdateWrapper<WmsOutOrders> updateOutOrders = new LambdaUpdateWrapper<WmsOutOrders>()
+                .eq(WmsOutOrders::getWaveId, waveId)
+                .eq(WmsOutOrders::getStatus, WarehouseDictEnum.OUTBOUND_ALLOCATED.getCode())
+                .set(WmsOutOrders::getStatus, WarehouseDictEnum.OUTBOUND_PICKING.getCode());
+        boolean update1 = wmsOutOrdersService.update(null, updateOutOrders);
+        if (!update1){
+            throw new JeecgBootException("更新出库单状态为拣货中失败");
+        }
+        //更新出库单明细表为拣货中
+        //查询波次下的出库单
+        List<WmsOutOrders> wmsOutOrders = wmsOutOrdersService.selectByWaveId(waveId);
+        //提取出库单ids
+        List<String> outOrderIds = wmsOutOrders.stream().map(WmsOutOrders::getId).collect(Collectors.toList());
+        LambdaUpdateWrapper<WmsOutOrdersItems> updateOutOrdersItems = new LambdaUpdateWrapper<WmsOutOrdersItems>()
+                .in(WmsOutOrdersItems::getOrderId, outOrderIds)
+                .eq(WmsOutOrdersItems::getStatus, WarehouseDictEnum.OUTBOUND_DETAIL_ALLOCATED.getCode())
+                .set(WmsOutOrdersItems::getStatus, WarehouseDictEnum.OUTBOUND_DETAIL_PICKING.getCode());
+        boolean update2 = wmsOutOrdersItemsService.update(null, updateOutOrdersItems);
+        if (!update2){
+            throw new JeecgBootException("更新出库单明细状态为拣货中失败");
+        }
     }
     /**
      * 完成拣货
@@ -306,4 +407,79 @@ public class PickingTasksServiceImpl implements IPickingTasksService {
     }
 
 
+    /**
+     * 获取拣货路径
+     * @param waveId 波次id
+     * @return svg代码
+     */
+    public String viewPickPath(String waveId){
+
+        WmsWaveMaster wmsWaveMaster = wmsWaveMasterService.getById(waveId);
+        if (wmsWaveMaster == null) {
+            throw new RuntimeException("未找到对应的波次,id:"+waveId);
+        }
+        //如果状态是已创建则不允许查询拣货路径
+        if (WarehouseDictEnum.WAVE_CREATED.getCode().equals(wmsWaveMaster.getStatus())) {
+            throw new RuntimeException("波次"+wmsWaveMaster.getWaveNo()+"未完成拣货,不允许查询拣货路径");
+        }
+        //如果存在拣货路径图片，则直接返回
+        if (StringUtils.isNotBlank(wmsWaveMaster.getPickPathImg())) {
+            return wmsWaveMaster.getPickPathImg();
+        }
+
+        //根据波次id查询波次拣货明细
+        List<WmsWaveSkuSummary> waveSkuSummaries = wmsWaveSkuSummaryService.selectByWaveId(waveId);
+
+        // 起始位置
+        Node startNode = new Node(0, 0);
+
+        //从waveSkuSummary中获取商品信息
+        List<Product> products = waveSkuSummaries.stream().map(waveSkuSummary -> {
+            String skuId = waveSkuSummary.getSkuId();
+            WmsProducts wmsProducts = wmsProductsService.getById(skuId);
+            //储位编码
+            String locationCode = waveSkuSummary.getLocationCode();
+            //查询储位
+            WmsStorageLocations wmsStorageLocations = wmsStorageLocationsService.getBaseMapper().selectOne(new LambdaQueryWrapper<WmsStorageLocations>().eq(WmsStorageLocations::getLocationCode, locationCode));
+            //查询储区
+            WmsStorageZones wmsStorageZones = wmsStorageZonesService.getById(wmsStorageLocations.getZoneId());
+            Product product = new Product(wmsProducts.getProductCode(),
+                    wmsProducts.getProductName(),
+                    new Location(wmsStorageZones.getZoneName(),
+                            Integer.parseInt(wmsStorageLocations.getLocationLine()),
+                            Integer.parseInt(wmsStorageLocations.getLocationRank()),
+                            wmsStorageLocations.getLocationCode()));
+            return product;
+        }).collect(Collectors.toList());
+
+
+
+        // 计算带商品信息的最优路径
+        MultiProductPickingRouteOptimized.RouteWithProducts routeWithProducts = MultiProductPickingRouteOptimized.calculateOptimalPickingRouteWithProducts(startNode, products);
+        //定义拣货路径string
+        StringBuilder pickPath = new StringBuilder();
+        // 生成坐标点数据
+//        System.out.println("\n坐标点数据:");
+        List<MultiProductPickingRouteOptimized.PointWithInfo> pointsData = MultiProductPickingRouteOptimized.generatePointsData(routeWithProducts, startNode, products);
+        for (MultiProductPickingRouteOptimized.PointWithInfo point : pointsData) {
+            pickPath.append(point.toString());
+            pickPath.append("\n");
+        }
+
+        // 生成图形数据
+//        System.out.println("\nSVG图形数据:");
+        String svgData = MultiProductPickingRouteOptimized.generateSVGData(routeWithProducts, startNode, products);
+//        System.out.println(svgData);
+
+        //更新拣货路径
+        WmsWaveMaster wmsWaveMasterUpdate = new WmsWaveMaster();
+        wmsWaveMasterUpdate.setId(waveId);
+        wmsWaveMasterUpdate.setPickPath(pickPath.toString());
+        wmsWaveMasterUpdate.setPickPathImg(svgData);
+        wmsWaveMasterService.updateById(wmsWaveMasterUpdate);
+
+        return svgData;
+
+
+    }
 }

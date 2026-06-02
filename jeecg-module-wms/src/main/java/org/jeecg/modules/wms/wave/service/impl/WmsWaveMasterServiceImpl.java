@@ -3,6 +3,7 @@ package org.jeecg.modules.wms.wave.service.impl;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.PageDTO;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.pagehelper.Page;
 import com.github.pagehelper.PageHelper;
 import org.jeecg.common.exception.JeecgBootException;
@@ -16,12 +17,17 @@ import org.jeecg.modules.wms.wave.entity.WmsWaveSkuSummary;
 import org.jeecg.modules.wms.wave.mapper.WmsWaveMasterMapper;
 import org.jeecg.modules.wms.wave.service.IWmsWaveMasterService;
 import org.jeecg.modules.wms.wave.service.IWmsWaveSkuSummaryService;
-import org.springframework.stereotype.Service;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import org.jeecg.modules.wms.wave.strategy.IWaveStrategy;
+import org.jeecg.modules.wms.wave.strategy.WaveCreateClient;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.io.Serializable;
-import java.util.*;
+import java.util.Collection;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -43,6 +49,9 @@ public class WmsWaveMasterServiceImpl extends ServiceImpl<WmsWaveMasterMapper, W
 
 	@Autowired
 	private IWmsWaveSkuSummaryService iWmsWaveSkuSummaryService;
+	//波次处理策略
+	@Autowired
+	private  List<IWaveStrategy> strategies;
 
 
 	@Override
@@ -231,7 +240,9 @@ public class WmsWaveMasterServiceImpl extends ServiceImpl<WmsWaveMasterMapper, W
 				.stream()
 				.collect(Collectors.groupingBy(WmsOutOrdersAllocation::getOrderId));
 
-		// 3. todo 使用责任链处理波次创建
+		// 3. 使用责任链处理波次创建
+		WaveCreateClient waveCreateClient = new WaveCreateClient(strategies,strategyCodes);
+		waveCreateClient.process(unassignedOrders, allocationsMap);
 
 	}
 //	public void updatePickStatus(String waveId){
