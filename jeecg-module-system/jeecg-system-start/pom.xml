@@ -12,6 +12,11 @@
     <artifactId>jeecg-system-start</artifactId>
 
     <dependencies>
+        <dependency>
+            <groupId>org.jeecgframework.boot</groupId>
+            <artifactId>jeecg-iot-manage</artifactId>
+            <version>${jeecgboot.version}</version>
+        </dependency>
         <!-- SYSTEM 系统管理模块 -->
         <dependency>
             <groupId>org.jeecgframework.boot</groupId>

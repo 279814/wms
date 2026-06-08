@@ -1,0 +1,17 @@
+services:
+  wms-iot-alert:
+    image: wms/wms-iot-alert:1.0
+    container_name: wms-iot-alert
+    ports:
+      - "18082:18082"
+    volumes:
+      - /root/wms/wms/wms-iot/alert/config:/app/config
+    restart: always
+  wms-iot-simulate:
+    image: wms/wms-iot-simulate:1.0
+    container_name: wms-iot-simulate
+    ports:
+      - "18084:18084"
+    volumes:
+      - /root/wms/wms/wms-iot/simulate/config:/app/config
+    restart: always
