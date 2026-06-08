@@ -7,6 +7,12 @@ rebel.xml
 **/target
 **/logs
 
+## config files (local/dev)
+**/application-local.yml
+**/application-dev.yml
+**/application-devbackup.yml
+*.log
+
 ## front
 **/*.lock
 os_del.cmd
