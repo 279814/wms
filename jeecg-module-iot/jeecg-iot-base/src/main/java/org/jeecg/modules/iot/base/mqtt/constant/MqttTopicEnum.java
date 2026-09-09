@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 /**
  * mqtt 主题枚举类
  *
- * @author wms
+ * @author JiGong
  * @create 2025/4/21 14:14
  **/
 @Getter

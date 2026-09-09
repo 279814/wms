@@ -3,7 +3,7 @@ package org.jeecg.modules.iot.base.mqtt.constant;
 /**
  * 类名解释
  *
- * @author wms
+ * @author JiGong
  * @create 2025/4/21 14:44
  **/
 public class Const {
